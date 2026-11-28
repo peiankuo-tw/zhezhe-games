@@ -1072,7 +1072,8 @@
             waterSurfaceMesh = null;
 
             const config = getLevelConfig(levelNum);
-            const rng = new SeededRandom(levelNum * 13337 + 42);
+            const lvl = config.level;
+            const rng = new SeededRandom(lvl * 13337 + 42);
             gridSize = config.gridSize;
             state.currentLevel = config.level;
             state.specialType = config.specialType;
