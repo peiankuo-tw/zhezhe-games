@@ -1,0 +1,2531 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>後室：無盡深淵 LEVEL 1～999</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #080705;
+            font-family: 'Noto Sans TC', sans-serif;
+            color: #e8e2c8;
+        }
+        .mono-font {
+            font-family: 'Share Tech Mono', 'Noto Sans TC', monospace;
+        }
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
+        }
+        /* 錄影帶掃描線與暗角濾鏡 */
+        .vhs-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at center, transparent 52%, rgba(0, 0, 0, 0.76) 100%),
+                repeating-linear-gradient(
+                    0deg,
+                    rgba(0, 0, 0, 0.15) 0px,
+                    rgba(0, 0, 0, 0.15) 1px,
+                    transparent 1px,
+                    transparent 3px
+                );
+        }
+        /* 實體靠近或黑夜警報紅色暗角 */
+        #danger-vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 6;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            box-shadow: inset 0 0 120px 50px rgba(220, 20, 20, 0.88);
+            background: radial-gradient(circle, transparent 38%, rgba(180, 0, 0, 0.36) 100%);
+        }
+        @keyframes recBlink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.15; }
+        }
+        .rec-dot {
+            animation: recBlink 1.2s infinite;
+        }
+        .btn-backrooms {
+            background: linear-gradient(180deg, #3c3418 0%, #241e0d 100%);
+            border: 1px solid #8f7c38;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 240, 170, 0.22);
+            transition: all 0.15s ease;
+        }
+        .btn-backrooms:hover:not(:disabled) {
+            background: linear-gradient(180deg, #524722 0%, #332b13 100%);
+            border-color: #d9c05b;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(217, 192, 91, 0.28);
+        }
+        .btn-backrooms:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        /* 左側虛擬搖桿 */
+        #joystick-zone {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            background: rgba(255, 248, 210, 0.08);
+            border: 2px solid rgba(255, 248, 210, 0.25);
+            z-index: 20;
+            display: none;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 54px;
+            height: 54px;
+            margin-top: -27px;
+            margin-left: -27px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, rgba(235, 215, 130, 0.78), rgba(140, 120, 50, 0.55));
+            border: 1px solid rgba(255, 250, 220, 0.65);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+        }
+        /* 右側滑動視角區 */
+        #look-zone {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 55%;
+            height: 100%;
+            z-index: 15;
+            display: none;
+        }
+        /* 平板／手機右側動作按鈕群 */
+        #mobile-actions {
+            position: fixed;
+            bottom: 24px;
+            right: 22px;
+            z-index: 22;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .touch-action-btn {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            background: rgba(24, 21, 13, 0.78);
+            border: 2px solid rgba(212, 188, 89, 0.52);
+            color: #f3e8b5;
+            font-weight: 700;
+            font-size: 13px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+        }
+        .touch-action-btn.active {
+            background: rgba(212, 188, 89, 0.38);
+            border-color: #fff3b0;
+            box-shadow: 0 0 15px rgba(255, 230, 120, 0.5);
+        }
+        .touch-action-btn.door-ready {
+            background: rgba(16, 185, 129, 0.38);
+            border-color: #6ee7b7;
+            box-shadow: 0 0 16px rgba(52, 211, 153, 0.65);
+        }
+        /* 捲軸美化 */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(161, 138, 63, 0.5);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D 渲染畫布 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 錄影掃描線與危險紅光 -->
+    <div class="vhs-overlay"></div>
+    <div id="danger-vignette"></div>
+
+    <!-- 遊戲內抬頭顯示器 (HUD) -->
+    <div id="hud-layer" class="fixed inset-0 z-10 pointer-events-none hidden flex-col justify-between p-3.5 sm:p-6">
+        <!-- 頂部資訊列 -->
+        <div class="flex justify-between items-start gap-2">
+            <!-- 左上角：錄影標記與樓層資訊 -->
+            <div class="bg-black/65 backdrop-blur-sm border border-yellow-900/55 rounded-xl px-3.5 py-2.5 shadow-lg max-w-[65%]">
+                <div class="flex items-center gap-2 text-xs sm:text-sm mono-font text-red-400 font-bold">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 rec-dot inline-block"></span>
+                    <span>錄影中 // 攝影機四號</span>
+                    <span id="hud-timer" class="text-stone-300 ml-1">00:00.0</span>
+                </div>
+                <div class="mt-1 flex flex-wrap items-baseline gap-2">
+                    <span id="hud-level-title" class="text-lg sm:text-2xl font-black tracking-wider text-yellow-200">層級 1</span>
+                    <span id="hud-biome-name" class="text-xs sm:text-sm text-yellow-400 font-bold">經典黃色迷宮</span>
+                </div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs sm:text-sm">
+                    <div class="flex items-center gap-1 text-emerald-300 font-bold">
+                        <span id="hud-goal-label">逃生信標：</span>
+                        <span id="hud-beacons" class="mono-font text-base text-emerald-400">0 / 2</span>
+                    </div>
+                    <div id="hud-exit-status" class="text-xs px-2 py-0.5 rounded bg-stone-800 text-stone-400 border border-stone-700">
+                        出口尚未解鎖
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右上角：訊號探測雷達與暫停按鈕 -->
+            <div class="flex items-start gap-2">
+                <div class="bg-black/70 backdrop-blur-sm border border-yellow-900/55 rounded-xl p-2 flex flex-col items-center shadow-lg">
+                    <canvas id="radar-canvas" width="94" height="94" class="rounded-full bg-stone-950/95 border border-yellow-800/45"></canvas>
+                    <span id="radar-label" class="text-[10px] text-stone-400 mt-1">訊號探測儀</span>
+                </div>
+                <button id="btn-pause" class="pointer-events-auto bg-black/75 hover:bg-stone-800 border border-yellow-800/60 text-yellow-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold shadow-lg cursor-pointer">
+                    暫停
+                </button>
+            </div>
+        </div>
+
+        <!-- 中央準心、開門互動提示與系統廣播 -->
+        <div class="flex flex-col items-center justify-center my-auto">
+            <div id="crosshair" class="w-1.5 h-1.5 rounded-full bg-yellow-100/70 shadow-[0_0_6px_rgba(255,255,255,0.85)]"></div>
+            <div id="door-prompt" class="mt-3 px-3.5 py-1 rounded-lg bg-emerald-950/90 border border-emerald-400/70 text-emerald-200 text-xs sm:text-sm font-bold hidden shadow-lg">
+                按 [E] 鍵或點擊「開門」推開鐵門
+            </div>
+            <div id="hud-message" class="mt-3 px-4 py-1.5 rounded-full bg-black/80 border border-yellow-600/55 text-yellow-200 text-xs sm:text-sm font-bold opacity-0 transition-opacity duration-300 text-center max-w-md">
+                提示訊息
+            </div>
+        </div>
+
+        <!-- 底部狀態條：理智度、體力、手電筒電量 -->
+        <div class="w-full max-w-lg mx-auto bg-black/70 backdrop-blur-sm border border-yellow-900/55 rounded-xl p-3 shadow-lg mb-1 sm:mb-0">
+            <div class="grid grid-cols-3 gap-2.5 text-xs">
+                <!-- 理智值 -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-stone-300 font-bold">理智值</span>
+                        <span id="hud-sanity-text" class="mono-font text-purple-300">100%</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+                        <div id="hud-sanity-bar" class="h-full bg-gradient-to-r from-purple-500 to-indigo-300 transition-all duration-100" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <!-- 衝刺體力 -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-stone-300 font-bold">衝刺體力</span>
+                        <span id="hud-stamina-text" class="mono-font text-yellow-300">100%</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+                        <div id="hud-stamina-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-75" style="width: 100%;"></div>
+                    </div>
+                </div>
+                <!-- 手電筒電量 -->
+                <div>
+                    <div class="flex justify-between mb-1">
+                        <span class="text-stone-300 font-bold">手電筒 [F]</span>
+                        <span id="hud-battery-text" class="mono-font text-cyan-300">100%</span>
+                    </div>
+                    <div class="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+                        <div id="hud-battery-bar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-300 transition-all duration-75" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 平板／手機觸控操作介面 -->
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div id="look-zone"></div>
+    <div id="mobile-actions">
+        <button id="btn-touch-door" class="touch-action-btn">
+            <span>開門</span>
+            <span class="text-[10px] text-emerald-300">互動</span>
+        </button>
+        <button id="btn-touch-flashlight" class="touch-action-btn active">
+            <span>手電筒</span>
+            <span class="text-[10px] text-yellow-300">開啟</span>
+        </button>
+        <button id="btn-touch-sprint" class="touch-action-btn">
+            <span>衝刺</span>
+            <span class="text-[10px] text-stone-300">按住</span>
+        </button>
+    </div>
+
+    <!-- 主選單與特殊樓層傳送門 -->
+    <div id="menu-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md overflow-y-auto">
+        <div class="w-full max-w-xl bg-stone-950/95 border border-yellow-800/65 rounded-2xl p-5 sm:p-7 shadow-2xl my-auto max-h-[95vh] overflow-y-auto custom-scroll">
+            <div class="flex justify-between items-center text-xs text-yellow-600/90 font-bold mb-1.5">
+                <span>非同步空間檔案庫 // 閾限空間勘查系統</span>
+                <span>最高突破：層級 <span id="menu-max-level" class="mono-font text-yellow-300">1</span></span>
+            </div>
+
+            <h1 class="text-2xl sm:text-3xl font-black text-yellow-200 tracking-wider mb-1">
+                後室：無盡深淵 1～999
+            </h1>
+            <p class="text-xs sm:text-sm font-bold text-yellow-500 mb-4">
+                確定性種子 3D 迷宮建築 ＋ 五大傳奇經典特殊樓層
+            </p>
+
+            <!-- 任意關卡編號輸入器 -->
+            <div class="bg-stone-900/95 border border-yellow-900/55 rounded-xl p-4 mb-4">
+                <label class="block text-xs font-bold text-stone-300 mb-2">
+                    輸入任意切入層級編號（1 ～ 999 皆為獨立立體地圖）
+                </label>
+                <div class="flex items-center gap-2">
+                    <button id="btn-lvl-minus10" class="btn-backrooms px-2.5 py-2 rounded-lg text-xs font-bold text-yellow-200 cursor-pointer">-10</button>
+                    <button id="btn-lvl-minus1" class="btn-backrooms px-3 py-2 rounded-lg text-sm font-bold text-yellow-200 cursor-pointer">-1</button>
+                    <input id="level-input" type="number" min="1" max="999" value="1"
+                        class="w-full text-center mono-font text-xl sm:text-2xl font-black bg-black border border-yellow-700/75 rounded-lg py-1.5 text-yellow-300 focus:outline-none focus:border-yellow-400">
+                    <button id="btn-lvl-plus1" class="btn-backrooms px-3 py-2 rounded-lg text-sm font-bold text-yellow-200 cursor-pointer">+1</button>
+                    <button id="btn-lvl-plus10" class="btn-backrooms px-2.5 py-2 rounded-lg text-xs font-bold text-yellow-200 cursor-pointer">+10</button>
+                </div>
+
+                <!-- 五大經典特殊樓層一鍵直達傳送按鈕 -->
+                <div class="mt-3.5">
+                    <div class="text-[11px] font-bold text-amber-300/90 mb-1.5">★ 傳奇經典特殊樓層（一鍵直達傳送門）：</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-yellow-950/60 hover:bg-yellow-900/70 text-yellow-200 border border-yellow-700/60 text-xs font-bold cursor-pointer" data-lvl="1">
+                            層級 1｜經典黃色迷宮
+                        </button>
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-200 border border-cyan-700/60 text-xs font-bold cursor-pointer" data-lvl="37">
+                            層級 37｜崇高泳池
+                        </button>
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 border border-emerald-700/60 text-xs font-bold cursor-pointer" data-lvl="94">
+                            層級 94｜動態山丘
+                        </button>
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-200 border border-indigo-700/60 text-xs font-bold cursor-pointer" data-lvl="188">
+                            層級 188｜庭院窗景
+                        </button>
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900/80 text-red-200 border border-red-600/70 text-xs font-bold cursor-pointer" data-lvl="666">
+                            層級 666｜生命大逃殺
+                        </button>
+                        <button class="quick-lvl text-left px-2.5 py-1.5 rounded-lg bg-amber-950/70 hover:bg-amber-900/80 text-amber-200 border border-amber-600/70 text-xs font-bold cursor-pointer" data-lvl="999">
+                            層級 999｜終焉審判殿
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 該層級情報預覽 -->
+                <div id="level-preview-box" class="mt-3.5 pt-3 border-t border-stone-800 text-xs text-stone-300 space-y-1.5">
+                    <div class="flex justify-between">
+                        <span class="text-stone-400">空間生態構造：</span>
+                        <span id="preview-biome" class="font-bold text-yellow-300">經典黃色迷宮</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-stone-400">地形特色與目標：</span>
+                        <span id="preview-specs" class="text-emerald-300 font-bold">13×13 建築區域 / 收集 2 個信標</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-stone-400">實體威脅評估：</span>
+                        <span id="preview-threat" class="font-bold text-red-400">低（1 隻巡邏實體）</span>
+                    </div>
+                    <p id="preview-desc" class="text-[11px] text-stone-400 pt-1 leading-relaxed">
+                        無盡延伸的潮濕黃色壁紙走廊、辦公隔間與嗡嗡作響的日光燈管。
+                    </p>
+                </div>
+            </div>
+
+            <!-- 操作指南 -->
+            <div class="text-xs text-stone-400 bg-black/55 rounded-xl p-3 mb-4 border border-stone-800 space-y-1 leading-relaxed">
+                <p><strong class="text-yellow-200">生存規則：</strong>收集發光<span class="text-emerald-400 font-bold">綠色逃生信標</span>解鎖<span class="text-cyan-300 font-bold">安全出口</span>；拾取<span class="text-yellow-300 font-bold">黃色電池</span>充電，<span class="text-sky-300 font-bold">藍色杏仁水</span>可恢復理智與衝刺耐力。</p>
+                <p><strong class="text-yellow-200">電腦控制：</strong>點擊畫面鎖定滑鼠轉向 ｜ <span class="text-stone-200">WASD</span> 移動 ｜ <span class="text-stone-200">Shift</span> 衝刺 ｜ <span class="text-stone-200">F</span> 手電筒 ｜ <span class="text-stone-200">E</span> 開門</p>
+                <p><strong class="text-yellow-200">平板／手機：</strong>自動啟用左側虛擬搖桿、右側滑動視角與右下角功能鍵。</p>
+            </div>
+
+            <!-- 啟動按鈕 -->
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="btn-start-game" class="btn-backrooms flex-1 py-3.5 px-6 rounded-xl text-base sm:text-lg font-black text-yellow-100 tracking-wider cursor-pointer">
+                    切入 層級 1
+                </button>
+                <button id="btn-toggle-touch" class="px-4 py-3 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-bold text-stone-200 cursor-pointer">
+                    觸控介面：自動
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 過關 / 失敗結算彈窗 -->
+    <div id="result-overlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="w-full max-w-md bg-stone-950 border border-yellow-800/75 rounded-2xl p-6 sm:p-8 text-center shadow-2xl">
+            <div id="result-badge" class="inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 bg-emerald-950 text-emerald-300 border border-emerald-700">
+                區域勘查完成
+            </div>
+            <h2 id="result-title" class="text-2xl sm:text-3xl font-black text-yellow-200 mb-2">
+                成功逃離 層級 1
+            </h2>
+            <p id="result-desc" class="text-sm text-stone-300 mb-5 leading-relaxed">
+                你穿過了安全出口，但前方的走廊似乎通往更深層的空間……
+            </p>
+            <div class="bg-stone-900 rounded-xl p-3.5 mb-6 border border-stone-800 text-xs space-y-1.5">
+                <div class="flex justify-between">
+                    <span class="text-stone-400">探索層級：</span>
+                    <span id="result-level" class="text-yellow-300 font-bold mono-font">層級 1</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-stone-400">存活耗時：</span>
+                    <span id="result-time" class="text-cyan-300 font-bold mono-font">00:42.5</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-stone-400">累計通關層數：</span>
+                    <span id="result-cleared-count" class="text-emerald-300 font-bold mono-font">1 層</span>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="btn-result-primary" class="btn-backrooms flex-1 py-3 px-5 rounded-xl font-black text-yellow-100 text-sm sm:text-base cursor-pointer">
+                    進入 層級 2
+                </button>
+                <button id="btn-result-menu" class="px-4 py-3 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs sm:text-sm font-bold text-stone-200 cursor-pointer">
+                    返回選單
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 確定性種子偽隨機數生成器 (Mulberry32 / Lehmer PRNG)
+         *    保證 1 ~ 999 每一關都有固定且獨立的建築空間、障礙與物品分布
+         * ============================================================================
+         */
+        class SeededRandom {
+            constructor(seed) {
+                this.seed = seed % 2147483647;
+                if (this.seed <= 0) this.seed += 2147483646;
+            }
+            next() {
+                this.seed = (this.seed * 16807) % 2147483647;
+                return (this.seed - 1) / 2147483646;
+            }
+            rangeInt(min, max) {
+                return Math.floor(this.next() * (max - min + 1)) + min;
+            }
+            rangeFloat(min, max) {
+                return this.next() * (max - min) + min;
+            }
+            shuffle(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(this.next() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. 關卡生態與五大經典特殊樓層規格定義 (Level 1 ~ Level 999)
+         * ============================================================================
+         */
+        function getLevelConfig(levelNum) {
+            const lvl = Math.max(1, Math.min(999, Math.floor(levelNum)));
+            const rng = new SeededRandom(lvl * 7919 + 104729);
+
+            // 特殊經典樓層判斷
+            if (lvl === 37) {
+                return {
+                    level: 37,
+                    specialType: 'poolrooms',
+                    gridSize: 19,
+                    beaconCount: 3,
+                    batteryCount: 3,
+                    almondWaterCount: 3,
+                    entityCount: 0,
+                    entitySpeed: 0,
+                    biome: {
+                        id: 'poolrooms',
+                        name: '崇高泳池（特殊樓層）',
+                        wallBase: '#d8eef5',
+                        wallStripe: '#56b4d3',
+                        floorBase: '#2894b8',
+                        ceilBase: '#e3f4fa',
+                        fogColor: 0x164a5e,
+                        fogDensity: 0.036,
+                        ambientColor: 0x62b6cb,
+                        lightColor: 0xbef2ff,
+                        specsText: '19×19 水池迴廊 / 收集 3 個信標',
+                        threatLabel: '安全（無實體，空靈水滴回音）',
+                        desc: '藍白馬賽克磁磚砌成的無盡室內水池迷宮，水面波光粼粼且迴盪著空靈水滴聲，可安心探索。'
+                    }
+                };
+            }
+
+            if (lvl === 94) {
+                return {
+                    level: 94,
+                    specialType: 'motion',
+                    gridSize: 21,
+                    beaconCount: 4,
+                    batteryCount: 4,
+                    almondWaterCount: 4,
+                    entityCount: 3,
+                    entitySpeed: 5.2,
+                    biome: {
+                        id: 'motion',
+                        name: '動態山丘（特殊樓層）',
+                        wallBase: '#3d8c40',
+                        wallStripe: '#2c6e30',
+                        floorBase: '#4da64f',
+                        ceilBase: '#5ec2f2',
+                        fogColor: 0x76c8f5,
+                        fogDensity: 0.024,
+                        ambientColor: 0x90d5ff,
+                        lightColor: 0xffffff,
+                        specsText: '21×21 丘陵積木陣 / 收集 4 個信標',
+                        threatLabel: '晝夜交替（黑夜警報時實體暴走）',
+                        desc: '看似童話般的翠綠丘陵與懸浮城堡積木，但每隔 18 秒會陷入詭異黑夜，無面實體將高速獵殺玩家！'
+                    }
+                };
+            }
+
+            if (lvl === 188) {
+                return {
+                    level: 188,
+                    specialType: 'windows',
+                    gridSize: 21,
+                    beaconCount: 4,
+                    batteryCount: 4,
+                    almondWaterCount: 3,
+                    entityCount: 3,
+                    entitySpeed: 4.5,
+                    biome: {
+                        id: 'windows',
+                        name: '庭院窗景（特殊樓層）',
+                        wallBase: '#7c8288',
+                        wallStripe: '#4b5054',
+                        floorBase: '#3a3e42',
+                        ceilBase: '#1b1d21',
+                        fogColor: 0x14171c,
+                        fogDensity: 0.032,
+                        ambientColor: 0x525866,
+                        lightColor: 0xe6f0ff,
+                        specsText: '21×21 回字型天井中庭 / 4 個信標',
+                        threatLabel: '中高（3 隻實體盤踞柱廊與中庭）',
+                        desc: '巨大封閉式天井中庭，四周高牆佈滿數十扇發出慘白微光的詭異窗戶，切勿長時間凝視窗影。'
+                    }
+                };
+            }
+
+            if (lvl === 666) {
+                return {
+                    level: 666,
+                    specialType: 'run',
+                    gridSize: 39,
+                    beaconCount: 0,
+                    batteryCount: 2,
+                    almondWaterCount: 7,
+                    entityCount: 4,
+                    entitySpeed: 6.35,
+                    biome: {
+                        id: 'run',
+                        name: '生命大逃殺（特殊樓層）',
+                        wallBase: '#7a1616',
+                        wallStripe: '#470a0a',
+                        floorBase: '#2b1212',
+                        ceilBase: '#3b0d0d',
+                        fogColor: 0x290404,
+                        fogDensity: 0.045,
+                        ambientColor: 0x701414,
+                        lightColor: 0xff3b3b,
+                        specsText: '超長紅色醫院長廊 / 一路狂奔至終點',
+                        threatLabel: '極度致命（狂暴實體群緊追在後）',
+                        desc: '紅色警報響徹整個醫院長廊！後方實體群正死命追趕，閃避翻倒的病床並喝下藍色杏仁水一路衝向終點大門！'
+                    }
+                };
+            }
+
+            // 一般程序化樓層 (Level 1 ~ 999)
+            const rawSize = 13 + Math.floor((lvl / 999) * 12);
+            const gridSize = rawSize % 2 === 0 ? rawSize + 1 : rawSize;
+
+            let beaconCount = 2;
+            if (lvl === 1) beaconCount = 2;
+            else if (lvl < 50) beaconCount = rng.rangeInt(2, 3);
+            else if (lvl < 300) beaconCount = rng.rangeInt(3, 4);
+            else if (lvl < 999) beaconCount = rng.rangeInt(3, 5);
+            else beaconCount = 5;
+
+            let entityCount = 1;
+            let entitySpeed = 3.2;
+            if (lvl < 30) {
+                entityCount = 1;
+                entitySpeed = 3.0 + (lvl / 30) * 0.6;
+            } else if (lvl < 200) {
+                entityCount = 2;
+                entitySpeed = 3.6 + ((lvl - 30) / 170) * 0.7;
+            } else if (lvl < 600) {
+                entityCount = 3;
+                entitySpeed = 4.2 + ((lvl - 200) / 400) * 0.7;
+            } else if (lvl < 999) {
+                entityCount = 4;
+                entitySpeed = 4.8 + ((lvl - 600) / 399) * 0.7;
+            } else {
+                entityCount = 5;
+                entitySpeed = 5.6;
+            }
+
+            let biome = {};
+            if (lvl <= 99) {
+                biome = {
+                    id: 'yellow',
+                    name: '經典黃色迷宮',
+                    wallBase: '#c8b458',
+                    wallStripe: '#b39d42',
+                    floorBase: '#7a6930',
+                    ceilBase: '#9e967a',
+                    fogColor: 0x26210f,
+                    fogDensity: 0.050,
+                    ambientColor: 0x635936,
+                    lightColor: 0xfff3c4,
+                    specsText: `${gridSize}×${gridSize} 建築區域 / 收集 ${beaconCount} 個信標`,
+                    threatLabel: `低（${entityCount} 隻巡邏實體）`,
+                    desc: '無盡延伸的潮濕黃色壁紙走廊、辦公隔間矮牆、可推開的鐵門與嗡嗡作響的日光燈管。'
+                };
+            } else if (lvl <= 399) {
+                biome = {
+                    id: 'office',
+                    name: '廢棄辦公與商場',
+                    wallBase: '#9aa3ab',
+                    wallStripe: '#7f8991',
+                    floorBase: '#495259',
+                    ceilBase: '#b8c2cc',
+                    fogColor: 0x161b21,
+                    fogDensity: 0.056,
+                    ambientColor: 0x4b5761,
+                    lightColor: 0xdbeeff,
+                    specsText: `${gridSize}×${gridSize} 辦公隔間 / 收集 ${beaconCount} 個信標`,
+                    threatLabel: `中（${entityCount} 隻巡邏實體）`,
+                    desc: '冷白螢光燈照耀下的廢棄辦公大樓與空蕩商場，散落著檔案鐵櫃與高低錯落的觀察高台。'
+                };
+            } else if (lvl <= 699) {
+                biome = {
+                    id: 'sewer',
+                    name: '紅光警戒地下管廊',
+                    wallBase: '#593333',
+                    wallStripe: '#3d1e1e',
+                    floorBase: '#292424',
+                    ceilBase: '#382222',
+                    fogColor: 0x1c0808,
+                    fogDensity: 0.064,
+                    ambientColor: 0x522020,
+                    lightColor: 0xff6b6b,
+                    specsText: `${gridSize}×${gridSize} 高壓管廊 / 收集 ${beaconCount} 個信標`,
+                    threatLabel: `高（${entityCount} 隻高敏實體）`,
+                    desc: '昏暗潮濕的地下工業管廊，紅色警報燈閃爍不定，探測雷達開始受到磁場雜訊干擾。'
+                };
+            } else if (lvl <= 998) {
+                biome = {
+                    id: 'void',
+                    name: '深紫虛空異常空間',
+                    wallBase: '#382c5c',
+                    wallStripe: '#231942',
+                    floorBase: '#18122b',
+                    ceilBase: '#1f1638',
+                    fogColor: 0x0d081c,
+                    fogDensity: 0.068,
+                    ambientColor: 0x3b2b69,
+                    lightColor: 0xc299ff,
+                    specsText: `${gridSize}×${gridSize} 異常建築 / 收集 ${beaconCount} 個信標`,
+                    threatLabel: `極高（${entityCount} 隻高速實體）`,
+                    desc: '重力與幾何結構扭曲的深紫虛空回廊，理智值流失加快，需善用藍色杏仁水維持清醒。'
+                };
+            } else {
+                biome = {
+                    id: 'omega',
+                    name: '終焉審判殿堂',
+                    wallBase: '#2b2416',
+                    wallStripe: '#9c7525',
+                    floorBase: '#14110b',
+                    ceilBase: '#1c160c',
+                    fogColor: 0x140a05,
+                    fogDensity: 0.060,
+                    ambientColor: 0x594119,
+                    lightColor: 0xffcf70,
+                    specsText: `${gridSize}×${gridSize} 終焉神殿 / 收集 ${beaconCount} 個信標`,
+                    threatLabel: `毀滅級（${entityCount} 隻深淵實體）`,
+                    desc: '後室最深處的第 999 層黑金殿堂，集齊五座核心信標即可開啟通往現實世界的最終裂縫。'
+                };
+            }
+
+            return {
+                level: lvl,
+                specialType: 'standard',
+                gridSize,
+                beaconCount,
+                batteryCount: Math.max(2, Math.floor(gridSize / 4)),
+                almondWaterCount: Math.max(2, Math.floor(gridSize / 5)),
+                entityCount,
+                entitySpeed,
+                biome
+            };
+        }
+
+        /**
+         * ============================================================================
+         * 3. 程序化 Canvas 材質生成器 (包含磁磚、壁紙、方格地基、發光窗戶陣列)
+         * ============================================================================
+         */
+        function createProceduralTextures(biome) {
+            // 1. 牆面紋理
+            const wallCanvas = document.createElement('canvas');
+            wallCanvas.width = 256;
+            wallCanvas.height = 256;
+            const wCtx = wallCanvas.getContext('2d');
+            wCtx.fillStyle = biome.wallBase;
+            wCtx.fillRect(0, 0, 256, 256);
+
+            if (biome.id === 'poolrooms') {
+                // 泳池房藍白馬賽克小磁磚
+                wCtx.strokeStyle = '#7cc6de';
+                wCtx.lineWidth = 2;
+                for (let i = 0; i <= 256; i += 32) {
+                    wCtx.beginPath(); wCtx.moveTo(i, 0); wCtx.lineTo(i, 256); wCtx.stroke();
+                    wCtx.beginPath(); wCtx.moveTo(0, i); wCtx.lineTo(256, i); wCtx.stroke();
+                }
+                wCtx.fillStyle = '#3ca1c3';
+                wCtx.fillRect(0, 112, 256, 16);
+            } else if (biome.id === 'windows') {
+                // 庭院窗景：混凝土外牆＋多扇發光窗戶陣列
+                wCtx.fillStyle = '#5a6066';
+                wCtx.fillRect(0, 0, 256, 256);
+                for (let row = 0; row < 2; row++) {
+                    for (let col = 0; col < 2; col++) {
+                        const wx = 24 + col * 124;
+                        const wy = 24 + row * 124;
+                        // 窗框
+                        wCtx.fillStyle = '#1f2326';
+                        wCtx.fillRect(wx - 4, wy - 4, 92, 92);
+                        // 慘白發光玻璃
+                        wCtx.fillStyle = (row + col) % 2 === 0 ? '#eef7ff' : '#cbdcf0';
+                        wCtx.fillRect(wx, wy, 84, 84);
+                        // 十字窗格
+                        wCtx.fillStyle = '#2b3036';
+                        wCtx.fillRect(wx + 40, wy, 4, 84);
+                        wCtx.fillRect(wx, wy + 40, 84, 4);
+                    }
+                }
+            } else if (biome.id === 'motion') {
+                // 動態山丘：積木風亮麗牆面
+                wCtx.fillStyle = biome.wallStripe;
+                for (let y = 0; y < 256; y += 64) {
+                    wCtx.fillRect(0, y, 256, 6);
+                }
+            } else if (biome.id === 'yellow' || biome.id === 'omega') {
+                wCtx.fillStyle = biome.wallStripe;
+                for (let x = 0; x < 256; x += 32) {
+                    wCtx.fillRect(x, 0, 12, 256);
+                }
+                wCtx.fillStyle = 'rgba(25, 20, 10, 0.55)';
+                wCtx.fillRect(0, 232, 256, 24);
+            } else {
+                wCtx.fillStyle = biome.wallStripe;
+                for (let y = 0; y < 256; y += 64) {
+                    wCtx.fillRect(0, y, 256, 4);
+                    for (let x = (y % 128 === 0 ? 0 : 32); x < 256; x += 64) {
+                        wCtx.fillRect(x, y, 4, 64);
+                    }
+                }
+            }
+
+            if (biome.id !== 'poolrooms' && biome.id !== 'motion') {
+                for (let i = 0; i < 1600; i++) {
+                    wCtx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.04)';
+                    wCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+                }
+            }
+            const wallTex = new THREE.CanvasTexture(wallCanvas);
+            wallTex.wrapS = THREE.RepeatWrapping;
+            wallTex.wrapT = THREE.RepeatWrapping;
+
+            // 2. 地板紋理
+            const floorCanvas = document.createElement('canvas');
+            floorCanvas.width = 256;
+            floorCanvas.height = 256;
+            const fCtx = floorCanvas.getContext('2d');
+            fCtx.fillStyle = biome.floorBase;
+            fCtx.fillRect(0, 0, 256, 256);
+
+            if (biome.id === 'motion') {
+                // 動態山丘：經典黑白棋盤格＋翠綠草皮邊緣
+                for (let y = 0; y < 256; y += 64) {
+                    for (let x = 0; x < 256; x += 64) {
+                        const isEven = ((x / 64) + (y / 64)) % 2 === 0;
+                        fCtx.fillStyle = isEven ? '#4da64f' : '#3d8c40';
+                        fCtx.fillRect(x, y, 64, 64);
+                    }
+                }
+            } else if (biome.id === 'poolrooms' || biome.id === 'office' || biome.id === 'void') {
+                fCtx.strokeStyle = biome.id === 'poolrooms' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
+                fCtx.lineWidth = 3;
+                for (let i = 0; i <= 256; i += 64) {
+                    fCtx.beginPath(); fCtx.moveTo(i, 0); fCtx.lineTo(i, 256); fCtx.stroke();
+                    fCtx.beginPath(); fCtx.moveTo(0, i); fCtx.lineTo(256, i); fCtx.stroke();
+                }
+            } else {
+                for (let i = 0; i < 3000; i++) {
+                    fCtx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.05)';
+                    fCtx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+                }
+            }
+            const floorTex = new THREE.CanvasTexture(floorCanvas);
+            floorTex.wrapS = THREE.RepeatWrapping;
+            floorTex.wrapT = THREE.RepeatWrapping;
+            floorTex.repeat.set(18, 18);
+
+            // 3. 天花板紋理
+            const ceilCanvas = document.createElement('canvas');
+            ceilCanvas.width = 256;
+            ceilCanvas.height = 256;
+            const cCtx = ceilCanvas.getContext('2d');
+            cCtx.fillStyle = biome.ceilBase;
+            cCtx.fillRect(0, 0, 256, 256);
+
+            if (biome.id !== 'motion' && biome.id !== 'windows') {
+                cCtx.strokeStyle = 'rgba(0,0,0,0.35)';
+                cCtx.lineWidth = 4;
+                cCtx.strokeRect(0, 0, 256, 256);
+                cCtx.strokeRect(128, 0, 128, 256);
+                cCtx.strokeRect(0, 128, 256, 128);
+                cCtx.fillStyle = biome.id === 'run' ? '#ff4d4d' : '#ffffff';
+                cCtx.fillRect(36, 52, 56, 24);
+                cCtx.fillRect(164, 180, 56, 24);
+            }
+            const ceilTex = new THREE.CanvasTexture(ceilCanvas);
+            ceilTex.wrapS = THREE.RepeatWrapping;
+            ceilTex.wrapT = THREE.RepeatWrapping;
+            ceilTex.repeat.set(18, 18);
+
+            return { wallTex, floorTex, ceilTex };
+        }
+
+        /**
+         * ============================================================================
+         * 4. Web Audio API 即時程序化音效合成引擎
+         * ============================================================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.humOsc = null;
+                this.humGain = null;
+                this.stepTimer = 0;
+                this.heartTimer = 0;
+                this.dripTimer = 0;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+                this.startFluorescentHum();
+            }
+
+            startFluorescentHum() {
+                if (!this.ctx || this.humOsc) return;
+                this.humOsc = this.ctx.createOscillator();
+                this.humGain = this.ctx.createGain();
+                this.humOsc.type = 'sawtooth';
+                this.humOsc.frequency.setValueAtTime(60, this.ctx.currentTime);
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(140, this.ctx.currentTime);
+
+                this.humGain.gain.setValueAtTime(0.03, this.ctx.currentTime);
+                this.humOsc.connect(filter);
+                filter.connect(this.humGain);
+                this.humGain.connect(this.ctx.destination);
+                this.humOsc.start();
+            }
+
+            setAmbientMode(specialType) {
+                if (!this.humGain || !this.ctx) return;
+                if (specialType === 'poolrooms' || specialType === 'motion') {
+                    this.humGain.gain.setTargetAtTime(0.004, this.ctx.currentTime, 0.2);
+                } else {
+                    this.humGain.gain.setTargetAtTime(0.032, this.ctx.currentTime, 0.2);
+                }
+            }
+
+            // 崇高泳池空靈水滴回音
+            playWaterDrip() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const baseFreq = 750 + Math.random() * 550;
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.14);
+
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.34);
+            }
+
+            playStep(isSprinting, isWater) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = isWater ? 'sine' : 'triangle';
+                osc.frequency.setValueAtTime(isWater ? 240 : (isSprinting ? 115 : 85), now);
+                osc.frequency.exponentialRampToValueAtTime(isWater ? 90 : 32, now + 0.09);
+
+                gain.gain.setValueAtTime(isSprinting ? 0.14 : 0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            }
+
+            playDoorOpen() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.linearRampToValueAtTime(65, now + 0.35);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+
+            playClick() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(900, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.03);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.04);
+            }
+
+            playPickup(type) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                if (type === 'beacon') {
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.08);
+                    osc.frequency.setValueAtTime(1046.5, now + 0.16);
+                } else if (type === 'water') {
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(1200, now + 0.22);
+                } else {
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+                }
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.36);
+            }
+
+            playHeartbeat(intensity) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(65, now);
+                osc.frequency.exponentialRampToValueAtTime(28, now + 0.18);
+                gain.gain.setValueAtTime(Math.min(0.36, 0.1 + intensity * 0.26), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.22);
+            }
+
+            playJumpscare() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [110, 147, 233, 466].forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.linearRampToValueAtTime(freq * 0.4, now + 0.7);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.78);
+                });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5. 遊戲主狀態與 3D 場景物件容器
+         * ============================================================================
+         */
+        const CELL_SIZE = 4.6;
+        const WALL_HEIGHT = 4.4;
+        const BASE_EYE_HEIGHT = 1.75;
+        const PLAYER_RADIUS = 0.55;
+
+        const sound = new SoundEngine();
+
+        const state = {
+            isPlaying: false,
+            isPaused: false,
+            currentLevel: 1,
+            specialType: 'standard',
+            maxUnlockedLevel: parseInt(localStorage.getItem('backrooms_max_lvl') || '1', 10),
+            totalClearedCount: parseInt(localStorage.getItem('backrooms_cleared_cnt') || '0', 10),
+            elapsedTime: 0,
+            sanity: 100,
+            stamina: 100,
+            isExhausted: false,
+            battery: 100,
+            flashlightOn: true,
+            speedBoostTimer: 0,
+            beaconsCollected: 0,
+            beaconsTotal: 2,
+            exitUnlocked: false,
+            touchMode: 'auto',
+            dangerLevel: 0,
+            motionIsNight: false,
+            nearbyClosedDoor: null
+        };
+
+        let scene, camera, renderer, flashlight, flashlightTarget;
+        let mazeGrid = [];
+        let gridSize = 13;
+        let wallBoxes = [];     // 靜態碰撞盒 { minX, maxX, minZ, maxZ }
+        let interactiveDoors = []; // 可互動鐵門
+        let elevationZones = [];   // 高低差高台區域 { minX, maxX, minZ, maxZ, height }
+        let beacons = [];
+        let batteries = [];
+        let almondWaters = [];
+        let entities = [];
+        let waterSurfaceMesh = null;
+        let exitDoorMesh = null;
+        let exitLight = null;
+
+        const player = {
+            pos: new THREE.Vector3(),
+            groundY: 0,
+            yaw: 0,
+            pitch: 0,
+            bobTimer: 0
+        };
+
+        const keys = { w: false, a: false, s: false, d: false, shift: false };
+        const joystick = { active: false, dx: 0, dy: 0, id: null, startX: 0, startY: 0 };
+        const touchLook = { active: false, id: null, lastX: 0, lastY: 0 };
+
+        const canvas = document.getElementById('game-canvas');
+        const radarCanvas = document.getElementById('radar-canvas');
+        const radarCtx = radarCanvas.getContext('2d');
+
+        function initThree() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            flashlight = new THREE.SpotLight(0xfff6d6, 2.4, 30, Math.PI / 4.5, 0.45, 1.3);
+            flashlightTarget = new THREE.Object3D();
+            scene.add(flashlight);
+            scene.add(flashlightTarget);
+            flashlight.target = flashlightTarget;
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * 生成標準確定性迷宮網格
+         */
+        function generateMazeGrid(size, seed) {
+            const rng = new SeededRandom(seed);
+            const grid = Array.from({ length: size }, () => Array(size).fill(1));
+
+            function carve(cx, cz) {
+                grid[cz][cx] = 0;
+                const dirs = rng.shuffle([
+                    { dx: 0, dz: -2 }, { dx: 2, dz: 0 },
+                    { dx: 0, dz: 2 }, { dx: -2, dz: 0 }
+                ]);
+                for (const d of dirs) {
+                    const nx = cx + d.dx;
+                    const nz = cz + d.dz;
+                    if (nx > 0 && nx < size - 1 && nz > 0 && nz < size - 1 && grid[nz][nx] === 1) {
+                        grid[cz + d.dz / 2][cx + d.dx / 2] = 0;
+                        carve(nx, nz);
+                    }
+                }
+            }
+            carve(1, 1);
+
+            // 打通部分牆壁形成後室特有的多迴圈結構
+            const extraOpenings = Math.floor(size * size * 0.085);
+            for (let i = 0; i < extraOpenings; i++) {
+                const rx = rng.rangeInt(2, size - 3);
+                const rz = rng.rangeInt(2, size - 3);
+                if (grid[rz][rx] === 1) {
+                    const openH = grid[rz][rx - 1] === 0 && grid[rz][rx + 1] === 0;
+                    const openV = grid[rz - 1][rx] === 0 && grid[rz + 1][rx] === 0;
+                    if (openH || openV) grid[rz][rx] = 0;
+                }
+            }
+            return grid;
+        }
+
+        /**
+         * 建構指定關卡（支援一般 999 層建築與四大經典特殊樓層）
+         */
+        function buildLevel(levelNum) {
+            while (scene.children.length > 0) {
+                scene.remove(scene.children[0]);
+            }
+            scene.add(flashlight);
+            scene.add(flashlightTarget);
+
+            wallBoxes = [];
+            interactiveDoors = [];
+            elevationZones = [];
+            beacons = [];
+            batteries = [];
+            almondWaters = [];
+            entities = [];
+            waterSurfaceMesh = null;
+
+            const config = getLevelConfig(levelNum);
+            const rng = new SeededRandom(levelNum * 13337 + 42);
+            gridSize = config.gridSize;
+            state.currentLevel = config.level;
+            state.specialType = config.specialType;
+            sound.setAmbientMode(config.specialType);
+
+            scene.background = new THREE.Color(config.biome.fogColor);
+            scene.fog = new THREE.FogExp2(config.biome.fogColor, config.biome.fogDensity);
+
+            const ambient = new THREE.AmbientLight(config.biome.ambientColor, 0.9);
+            scene.add(ambient);
+            scene.userData.ambientLight = ambient;
+
+            const textures = createProceduralTextures(config.biome);
+            const wallMat = new THREE.MeshStandardMaterial({ map: textures.wallTex, roughness: 0.8 });
+            const floorMat = new THREE.MeshStandardMaterial({ map: textures.floorTex, roughness: 0.85 });
+            const ceilMat = new THREE.MeshStandardMaterial({ map: textures.ceilTex, roughness: 0.7 });
+
+            let walkableCells = [];
+            let spawnPos = new THREE.Vector3(1.5 * CELL_SIZE, BASE_EYE_HEIGHT, 1.5 * CELL_SIZE);
+            let exitPos = new THREE.Vector3();
+
+            // =========================================================================
+            // 分支 A：Level 666【生命大逃殺】超長紅色醫院走廊追逐戰
+            // =========================================================================
+            if (config.specialType === 'run') {
+                const corridorW = 3; // 寬 3 格
+                const corridorL = 44; // 長 44 格
+                gridSize = corridorL;
+                mazeGrid = Array.from({ length: corridorL }, (_, z) =>
+                    Array.from({ length: corridorW + 2 }, (_, x) => (x === 0 || x === corridorW + 1 || z === 0 || z === corridorL - 1) ? 1 : 0)
+                );
+
+                const spanX = (corridorW + 2) * CELL_SIZE;
+                const spanZ = corridorL * CELL_SIZE;
+
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(spanX, spanZ), floorMat);
+                floor.rotation.x = -Math.PI / 2;
+                floor.position.set(spanX / 2, 0, spanZ / 2);
+                scene.add(floor);
+
+                const ceil = new THREE.Mesh(new THREE.PlaneGeometry(spanX, spanZ), ceilMat);
+                ceil.rotation.x = Math.PI / 2;
+                ceil.position.set(spanX / 2, WALL_HEIGHT, spanZ / 2);
+                scene.add(ceil);
+
+                const wallGeo = new THREE.BoxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+                for (let z = 0; z < corridorL; z++) {
+                    for (let x = 0; x < corridorW + 2; x++) {
+                        const wx = (x + 0.5) * CELL_SIZE;
+                        const wz = (z + 0.5) * CELL_SIZE;
+                        if (mazeGrid[z][x] === 1) {
+                            const w = new THREE.Mesh(wallGeo, wallMat);
+                            w.position.set(wx, WALL_HEIGHT / 2, wz);
+                            scene.add(w);
+                            wallBoxes.push({
+                                minX: wx - CELL_SIZE / 2, maxX: wx + CELL_SIZE / 2,
+                                minZ: wz - CELL_SIZE / 2, maxZ: wz + CELL_SIZE / 2
+                            });
+                        } else if (z > 3 && z < corridorL - 3) {
+                            walkableCells.push({ x, z, wx, wz });
+                        }
+                    }
+                    // 每隔 4 格放置紅色警報燈
+                    if (z % 4 === 0) {
+                        const rLight = new THREE.PointLight(0xff2222, 1.35, 16);
+                        rLight.position.set(spanX / 2, WALL_HEIGHT - 0.35, (z + 0.5) * CELL_SIZE);
+                        scene.add(rLight);
+                    }
+                }
+
+                // 沿途放置翻倒的醫院病床與擔架障礙物
+                const bedMat = new THREE.MeshStandardMaterial({ color: 0xbcc4cc, roughness: 0.5 });
+                const mattressMat = new THREE.MeshStandardMaterial({ color: 0x7d2626, roughness: 0.9 });
+                for (let z = 6; z < corridorL - 4; z += 3) {
+                    const lane = rng.rangeInt(1, corridorW);
+                    const bx = (lane + 0.5) * CELL_SIZE;
+                    const bz = (z + 0.5) * CELL_SIZE;
+
+                    const bedGroup = new THREE.Group();
+                    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 1.1), bedMat);
+                    frame.position.y = 0.48;
+                    const mat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 0.95), mattressMat);
+                    mat.position.y = 1.02;
+                    bedGroup.add(frame, mat);
+                    bedGroup.position.set(bx, 0, bz);
+                    bedGroup.rotation.y = rng.rangeFloat(-0.35, 0.35);
+                    scene.add(bedGroup);
+
+                    wallBoxes.push({
+                        minX: bx - 1.05, maxX: bx + 1.05,
+                        minZ: bz - 0.65, maxZ: bz + 0.65
+                    });
+                }
+
+                // 玩家從 z=3 起跑，朝 +Z 方向狂奔
+                spawnPos.set(2.5 * CELL_SIZE, BASE_EYE_HEIGHT, 3.5 * CELL_SIZE);
+                player.yaw = Math.PI;
+                exitPos.set(2.5 * CELL_SIZE, 0, (corridorL - 1.5) * CELL_SIZE);
+
+                // 在玩家身後 z=1 生成 3 隻狂暴追擊實體
+                for (let i = 0; i < 3; i++) {
+                    spawnEntityAt((1.5 + i) * CELL_SIZE, 1.2 * CELL_SIZE, config.entitySpeed, true);
+                }
+
+            // =========================================================================
+            // 分支 B：Level 188【庭院窗景】回字型巨大天井中庭＋發光窗陣
+            // =========================================================================
+            } else if (config.specialType === 'windows') {
+                mazeGrid = Array.from({ length: gridSize }, () => Array(gridSize).fill(0));
+                const worldSpan = gridSize * CELL_SIZE;
+
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(worldSpan, worldSpan), floorMat);
+                floor.rotation.x = -Math.PI / 2;
+                floor.position.set(worldSpan / 2, 0, worldSpan / 2);
+                scene.add(floor);
+
+                // 高聳兩倍牆高，呈現高樓包圍的天井感
+                const tallHeight = WALL_HEIGHT * 2.2;
+                const tallWallGeo = new THREE.BoxGeometry(CELL_SIZE, tallHeight, CELL_SIZE);
+                const pillarGeo = new THREE.BoxGeometry(1.4, tallHeight, 1.4);
+
+                for (let z = 0; z < gridSize; z++) {
+                    for (let x = 0; x < gridSize; x++) {
+                        const wx = (x + 0.5) * CELL_SIZE;
+                        const wz = (z + 0.5) * CELL_SIZE;
+                        const isBorder = (x === 0 || x === gridSize - 1 || z === 0 || z === gridSize - 1);
+                        // 中央環形柱廊結構
+                        const isRingPillar = (x === 5 || x === gridSize - 6) && (z >= 5 && z <= gridSize - 6 && z % 2 === 1);
+
+                        if (isBorder) {
+                            mazeGrid[z][x] = 1;
+                            const wall = new THREE.Mesh(tallWallGeo, wallMat);
+                            wall.position.set(wx, tallHeight / 2, wz);
+                            scene.add(wall);
+                            wallBoxes.push({
+                                minX: wx - CELL_SIZE / 2, maxX: wx + CELL_SIZE / 2,
+                                minZ: wz - CELL_SIZE / 2, maxZ: wz + CELL_SIZE / 2
+                            });
+                        } else if (isRingPillar) {
+                            mazeGrid[z][x] = 1;
+                            const pillar = new THREE.Mesh(pillarGeo, wallMat);
+                            pillar.position.set(wx, tallHeight / 2, wz);
+                            scene.add(pillar);
+                            wallBoxes.push({
+                                minX: wx - 0.7, maxX: wx + 0.7,
+                                minZ: wz - 0.7, maxZ: wz + 0.7
+                            });
+                        } else {
+                            walkableCells.push({ x, z, wx, wz });
+                        }
+                    }
+                }
+
+                // 天井上方模擬夜空頂蓋與冷月光
+                const skyCeil = new THREE.Mesh(new THREE.PlaneGeometry(worldSpan, worldSpan), ceilMat);
+                skyCeil.rotation.x = Math.PI / 2;
+                skyCeil.position.set(worldSpan / 2, tallHeight, worldSpan / 2);
+                scene.add(skyCeil);
+
+                const courtLight = new THREE.PointLight(0xdbeafe, 1.4, worldSpan);
+                courtLight.position.set(worldSpan / 2, tallHeight - 1, worldSpan / 2);
+                scene.add(courtLight);
+
+                spawnPos.set(2.5 * CELL_SIZE, BASE_EYE_HEIGHT, 2.5 * CELL_SIZE);
+                exitPos.set((gridSize - 2.5) * CELL_SIZE, 0, (gridSize - 2.5) * CELL_SIZE);
+
+            // =========================================================================
+            // 分支 C：Level 37【崇高泳池】／Level 94【動態山丘】／一般 1~999 建築迷宮
+            // =========================================================================
+            } else {
+                mazeGrid = generateMazeGrid(gridSize, levelNum * 9973 + 17);
+                const worldSpan = gridSize * CELL_SIZE;
+
+                const floor = new THREE.Mesh(new THREE.PlaneGeometry(worldSpan, worldSpan), floorMat);
+                floor.rotation.x = -Math.PI / 2;
+                floor.position.set(worldSpan / 2, 0, worldSpan / 2);
+                scene.add(floor);
+
+                const ceil = new THREE.Mesh(new THREE.PlaneGeometry(worldSpan, worldSpan), ceilMat);
+                ceil.rotation.x = Math.PI / 2;
+                ceil.position.set(worldSpan / 2, WALL_HEIGHT, worldSpan / 2);
+                scene.add(ceil);
+
+                // 如果是 Level 37 崇高泳池，加入半透明波光水面層
+                if (config.specialType === 'poolrooms') {
+                    const waterGeo = new THREE.PlaneGeometry(worldSpan, worldSpan);
+                    const waterMat = new THREE.MeshStandardMaterial({
+                        color: 0x38bdf8,
+                        transparent: true,
+                        opacity: 0.42,
+                        roughness: 0.15,
+                        metalness: 0.3
+                    });
+                    waterSurfaceMesh = new THREE.Mesh(waterGeo, waterMat);
+                    waterSurfaceMesh.rotation.x = -Math.PI / 2;
+                    waterSurfaceMesh.position.set(worldSpan / 2, 0.35, worldSpan / 2);
+                    scene.add(waterSurfaceMesh);
+                }
+
+                // 如果是 Level 94 動態山丘，添加懸浮城堡積木裝飾
+                if (config.specialType === 'motion') {
+                    const castleMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
+                    const roofMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+                    for (let i = 0; i < 6; i++) {
+                        const cGroup = new THREE.Group();
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.2, 3.2), castleMat);
+                        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.5, 4), roofMat);
+                        cone.position.y = 2.8;
+                        cone.rotation.y = Math.PI / 4;
+                        cGroup.add(base, cone);
+                        cGroup.position.set(rng.rangeFloat(8, worldSpan - 8), WALL_HEIGHT + 2.5 + i * 0.6, rng.rangeFloat(8, worldSpan - 8));
+                        scene.add(cGroup);
+                    }
+                }
+
+                const wallGeo = new THREE.BoxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+                const pillarGeo = new THREE.CylinderGeometry(0.55, 0.6, WALL_HEIGHT, 12);
+
+                for (let z = 0; z < gridSize; z++) {
+                    for (let x = 0; x < gridSize; x++) {
+                        const wx = (x + 0.5) * CELL_SIZE;
+                        const wz = (z + 0.5) * CELL_SIZE;
+                        if (mazeGrid[z][x] === 1) {
+                            const wall = new THREE.Mesh(wallGeo, wallMat);
+                            wall.position.set(wx, WALL_HEIGHT / 2, wz);
+                            scene.add(wall);
+                            wallBoxes.push({
+                                minX: wx - CELL_SIZE / 2, maxX: wx + CELL_SIZE / 2,
+                                minZ: wz - CELL_SIZE / 2, maxZ: wz + CELL_SIZE / 2
+                            });
+                        } else {
+                            walkableCells.push({ x, z, wx, wz });
+                            if ((x + z) % 5 === 0 && rng.next() > 0.3) {
+                                const pLight = new THREE.PointLight(config.biome.lightColor, 0.85, 14);
+                                pLight.position.set(wx, WALL_HEIGHT - 0.3, wz);
+                                scene.add(pLight);
+                            }
+                            // 崇高泳池加入羅馬圓柱
+                            if (config.specialType === 'poolrooms' && x % 4 === 2 && z % 4 === 2) {
+                                const col = new THREE.Mesh(pillarGeo, wallMat);
+                                col.position.set(wx, WALL_HEIGHT / 2, wz);
+                                scene.add(col);
+                                wallBoxes.push({
+                                    minX: wx - 0.55, maxX: wx + 0.55,
+                                    minZ: wz - 0.55, maxZ: wz + 0.55
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // 在一般樓層中加入室內建築細節：辦公隔間矮牆、鐵櫃與高低差高台
+                const propsCandidates = walkableCells.filter(c => Math.hypot(c.x - 1, c.z - 1) > 3);
+                rng.shuffle(propsCandidates);
+
+                const lockerMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.4, metalness: 0.5 });
+                const deskMat = new THREE.MeshStandardMaterial({ color: 0x785a3c, roughness: 0.75 });
+                const platformMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85 });
+
+                const propCount = Math.floor(gridSize * 0.7);
+                for (let i = 0; i < propCount && i < propsCandidates.length; i++) {
+                    const cell = propsCandidates[i];
+                    const mode = i % 3;
+                    if (mode === 0 && config.specialType === 'standard') {
+                        // 辦公隔間矮牆或鐵櫃障礙物
+                        const isLocker = rng.next() > 0.5;
+                        const w = isLocker ? 1.1 : 2.1;
+                        const h = isLocker ? 2.2 : 1.25;
+                        const d = isLocker ? 0.75 : 0.35;
+                        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isLocker ? lockerMat : deskMat);
+                        mesh.position.set(cell.wx, h / 2, cell.wz);
+                        scene.add(mesh);
+                        wallBoxes.push({
+                            minX: cell.wx - w / 2, maxX: cell.wx + w / 2,
+                            minZ: cell.wz - d / 2, maxZ: cell.wz + d / 2
+                        });
+                    } else if (mode === 1 && config.specialType === 'standard') {
+                        // 高低差觀察高台（玩家走上去視角會真實升高）
+                        const platW = CELL_SIZE * 0.82;
+                        const platH = 0.48;
+                        const plat = new THREE.Mesh(new THREE.BoxGeometry(platW, platH, platW), platformMat);
+                        plat.position.set(cell.wx, platH / 2, cell.wz);
+                        scene.add(plat);
+                        elevationZones.push({
+                            minX: cell.wx - platW / 2, maxX: cell.wx + platW / 2,
+                            minZ: cell.wz - platW / 2, maxZ: cell.wz + platW / 2,
+                            height: platH
+                        });
+                    } else if (mode === 2 && config.specialType === 'standard') {
+                        // 可互動推開的金屬安全門
+                        createInteractiveDoor(cell.wx, cell.wz, rng.next() > 0.5);
+                    }
+                }
+
+                // 設定出生點與最遠出口位置
+                spawnPos.set(1.5 * CELL_SIZE, BASE_EYE_HEIGHT, 1.5 * CELL_SIZE);
+                player.yaw = Math.PI;
+
+                const farCells = walkableCells.filter(c => Math.hypot(c.x - 1, c.z - 1) >= gridSize * 0.45);
+                farCells.sort((a, b) => Math.hypot(b.x - 1, b.z - 1) - Math.hypot(a.x - 1, a.z - 1));
+                const exitCell = farCells[0] || walkableCells[walkableCells.length - 1];
+                exitPos.set(exitCell.wx, 0, exitCell.wz);
+            }
+
+            player.pos.copy(spawnPos);
+            player.groundY = 0;
+            player.pitch = 0;
+
+            // 建立 EXIT 出口大門
+            buildExitDoor(exitPos, config.specialType === 'run');
+
+            // 篩選可放置道具與實體的格子
+            const itemCells = walkableCells.filter(c =>
+                Math.hypot(c.wx - spawnPos.x, c.wz - spawnPos.z) > 5.0 &&
+                Math.hypot(c.wx - exitPos.x, c.wz - exitPos.z) > 4.5
+            );
+            rng.shuffle(itemCells);
+
+            let cursor = 0;
+
+            // 配置逃生信標
+            const beaconGeo = new THREE.OctahedronGeometry(0.42, 0);
+            const beaconMat = new THREE.MeshStandardMaterial({
+                color: 0x10b981, emissive: 0x059669, emissiveIntensity: 1.5, roughness: 0.2
+            });
+            for (let i = 0; i < config.beaconCount && cursor < itemCells.length; i++, cursor++) {
+                const cell = itemCells[cursor];
+                const mesh = new THREE.Mesh(beaconGeo, beaconMat);
+                mesh.position.set(cell.wx, 1.35, cell.wz);
+                const light = new THREE.PointLight(0x34d399, 1.15, 7);
+                light.position.copy(mesh.position);
+                scene.add(mesh, light);
+                beacons.push({ mesh, light, collected: false, baseY: 1.35 });
+            }
+
+            // 配置手電筒電池（黃色能量柱）
+            const batGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.48, 12);
+            const batMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 1.2 });
+            for (let i = 0; i < config.batteryCount && cursor < itemCells.length; i++, cursor++) {
+                const cell = itemCells[cursor];
+                const mesh = new THREE.Mesh(batGeo, batMat);
+                mesh.position.set(cell.wx, 0.9, cell.wz);
+                scene.add(mesh);
+                batteries.push({ mesh, collected: false, baseY: 0.9 });
+            }
+
+            // 配置藍色杏仁水（恢復理智與衝刺加速）
+            const waterGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.52, 12);
+            const waterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.3 });
+            for (let i = 0; i < config.almondWaterCount && cursor < itemCells.length; i++, cursor++) {
+                const cell = itemCells[cursor];
+                const mesh = new THREE.Mesh(waterGeo, waterMat);
+                mesh.position.set(cell.wx, 0.9, cell.wz);
+                scene.add(mesh);
+                almondWaters.push({ mesh, collected: false, baseY: 0.9 });
+            }
+
+            // 配置巡邏實體（非大逃殺模式時）
+            if (config.specialType !== 'run' && config.entityCount > 0) {
+                const entCandidates = itemCells.filter(c => Math.hypot(c.wx - spawnPos.x, c.wz - spawnPos.z) >= gridSize * 0.38 * CELL_SIZE);
+                rng.shuffle(entCandidates);
+                for (let i = 0; i < config.entityCount && i < entCandidates.length; i++) {
+                    spawnEntityAt(entCandidates[i].wx, entCandidates[i].wz, config.entitySpeed, false);
+                }
+            }
+
+            // 重置遊戲狀態與 HUD
+            state.elapsedTime = 0;
+            state.sanity = 100;
+            state.stamina = 100;
+            state.isExhausted = false;
+            state.battery = 100;
+            state.flashlightOn = true;
+            state.speedBoostTimer = 0;
+            state.beaconsCollected = 0;
+            state.beaconsTotal = config.beaconCount;
+            state.exitUnlocked = (config.beaconCount === 0);
+            state.dangerLevel = 0;
+            state.motionIsNight = false;
+            state.nearbyClosedDoor = null;
+
+            flashlight.visible = true;
+            document.getElementById('hud-level-title').textContent = `層級 ${config.level}`;
+            document.getElementById('hud-biome-name').textContent = config.biome.name;
+
+            if (config.specialType === 'run') {
+                document.getElementById('hud-goal-label').textContent = '緊急指令：';
+                document.getElementById('hud-beacons').textContent = '衝向終點！';
+                unlockExitDoor(true);
+                showHudMessage('警報！後方實體群正在追擊！按住 Shift 一路狂奔至終點大門！');
+            } else {
+                document.getElementById('hud-goal-label').textContent = '逃生信標：';
+                updateBeaconsHUD();
+                showHudMessage(`已切入 層級 ${config.level}【${config.biome.name}】— 尋找 ${config.beaconCount} 個逃生信標`);
+            }
+        }
+
+        /**
+         * 建立可互動推開的金屬安全門
+         */
+        function createInteractiveDoor(wx, wz, rotate90) {
+            const pivot = new THREE.Group();
+            pivot.position.set(wx - 1.1, 0, wz);
+            if (rotate90) pivot.rotation.y = Math.PI / 2;
+
+            const doorMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.45, metalness: 0.65 });
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.1, 0.16), doorMat);
+            leaf.position.set(1.1, 1.55, 0);
+            pivot.add(leaf);
+
+            // 門把
+            const handle = new THREE.Mesh(
+                new THREE.BoxGeometry(0.18, 0.12, 0.3),
+                new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8 })
+            );
+            handle.position.set(1.9, 1.35, 0);
+            pivot.add(handle);
+
+            scene.add(pivot);
+
+            const box = {
+                minX: rotate90 ? wx - 0.35 : wx - 1.1,
+                maxX: rotate90 ? wx + 0.35 : wx + 1.1,
+                minZ: rotate90 ? wz - 1.1 : wz - 0.35,
+                maxZ: rotate90 ? wz + 1.1 : wz + 0.35
+            };
+            wallBoxes.push(box);
+
+            interactiveDoors.push({
+                pivot,
+                center: new THREE.Vector3(wx, 0, wz),
+                isOpen: false,
+                targetRotY: pivot.rotation.y + Math.PI / 2,
+                collisionBox: box
+            });
+        }
+
+        /**
+         * 建立 EXIT 安全出口大門
+         */
+        function buildExitDoor(pos, startUnlocked) {
+            const doorGroup = new THREE.Group();
+            const frameMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(2.4, 3.3, 0.45),
+                new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 })
+            );
+            frameMesh.position.y = 1.65;
+            doorGroup.add(frameMesh);
+
+            const portalMat = new THREE.MeshBasicMaterial({ color: startUnlocked ? 0x10b981 : 0x7f1d1d });
+            exitDoorMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.0), portalMat);
+            exitDoorMesh.position.set(0, 1.55, 0.25);
+            doorGroup.add(exitDoorMesh);
+
+            const signMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.2, 0.38, 0.5),
+                new THREE.MeshBasicMaterial({ color: startUnlocked ? 0x34d399 : 0xef4444 })
+            );
+            signMesh.position.set(0, 3.45, 0);
+            doorGroup.add(signMesh);
+            doorGroup.userData.signMesh = signMesh;
+
+            exitLight = new THREE.PointLight(startUnlocked ? 0x34d399 : 0xef4444, startUnlocked ? 2.5 : 1.5, 11);
+            exitLight.position.set(0, 2.3, 0.7);
+            doorGroup.add(exitLight);
+
+            doorGroup.position.copy(pos);
+            scene.add(doorGroup);
+            exitDoorMesh.parentGroup = doorGroup;
+        }
+
+        /**
+         * 生成深淵追蹤實體
+         */
+        function spawnEntityAt(wx, wz, speed, forceChase) {
+            const entGroup = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.6, 8), bodyMat);
+            torso.position.y = 1.35;
+            entGroup.add(torso);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 10), bodyMat);
+            head.scale.set(0.85, 1.25, 0.9);
+            head.position.y = 2.8;
+            entGroup.add(head);
+
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1111 });
+            const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), eyeMat);
+            leftEye.position.set(-0.09, 2.83, 0.22);
+            const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), eyeMat);
+            rightEye.position.set(0.09, 2.83, 0.22);
+            entGroup.add(leftEye, rightEye);
+
+            const entLight = new THREE.PointLight(0xff0000, 1.0, 6.5);
+            entLight.position.set(0, 2.5, 0.4);
+            entGroup.add(entLight);
+
+            entGroup.position.set(wx, 0, wz);
+            scene.add(entGroup);
+
+            entities.push({
+                group: entGroup,
+                targetPos: new THREE.Vector3(wx, 0, wz),
+                speed,
+                forceChase
+            });
+        }
+
+        /**
+         * 圓形與迷宮牆壁碰撞檢測（支援貼牆滑動）
+         */
+        function resolveWallCollisions(pos) {
+            for (const box of wallBoxes) {
+                if (box.disabled) continue;
+                const closestX = Math.max(box.minX, Math.min(pos.x, box.maxX));
+                const closestZ = Math.max(box.minZ, Math.min(pos.z, box.maxZ));
+                const dx = pos.x - closestX;
+                const dz = pos.z - closestZ;
+                const distSq = dx * dx + dz * dz;
+
+                if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+                    const dist = Math.sqrt(distSq) || 0.001;
+                    const overlap = PLAYER_RADIUS - dist;
+                    pos.x += (dx / dist) * overlap;
+                    pos.z += (dz / dist) * overlap;
+                }
+            }
+        }
+
+        /**
+         * 互動推開附近鐵門
+         */
+        function tryInteractDoor() {
+            if (state.nearbyClosedDoor) {
+                const door = state.nearbyClosedDoor;
+                door.isOpen = true;
+                door.collisionBox.disabled = true;
+                sound.playDoorOpen();
+                showHudMessage('已推開金屬安全門');
+            }
+        }
+
+        /**
+         * 更新實體行為（支援大逃殺直線追擊與迷宮智能尋路）
+         */
+        function updateEntities(dt) {
+            let maxThreat = 0;
+
+            for (const ent of entities) {
+                const entPos = ent.group.position;
+                const toPlayer = new THREE.Vector3().subVectors(player.pos, entPos);
+                toPlayer.y = 0;
+                const distToPlayer = toPlayer.length();
+
+                // 動態山丘晝夜規則：黑夜警報時全地圖高速獵殺
+                let detectRange = state.flashlightOn ? 15.0 : 9.5;
+                if (state.specialType === 'motion') {
+                    detectRange = state.motionIsNight ? 45.0 : 7.0;
+                }
+                const isChasing = ent.forceChase || (distToPlayer < detectRange);
+
+                if (distToPlayer < 18) {
+                    const threat = Math.max(0, 1 - distToPlayer / 18);
+                    if (threat > maxThreat) maxThreat = threat;
+                }
+
+                // 死亡觸碰判定
+                if (distToPlayer < 1.15) {
+                    triggerGameOver();
+                    return;
+                }
+
+                if (ent.forceChase) {
+                    // Level 666 大逃殺模式：直接朝玩家方向高速追趕
+                    toPlayer.normalize();
+                    entPos.addScaledVector(toPlayer, ent.speed * dt);
+                    ent.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+                } else {
+                    const toTarget = new THREE.Vector3().subVectors(ent.targetPos, entPos);
+                    toTarget.y = 0;
+
+                    if (toTarget.length() < 0.28) {
+                        const gx = Math.floor(entPos.x / CELL_SIZE);
+                        const gz = Math.floor(entPos.z / CELL_SIZE);
+                        const dirs = [
+                            { dx: 1, dz: 0 }, { dx: -1, dz: 0 },
+                            { dx: 0, dz: 1 }, { dx: 0, dz: -1 }
+                        ];
+                        const neighbors = [];
+                        for (const d of dirs) {
+                            const nx = gx + d.dx;
+                            const nz = gz + d.dz;
+                            if (nx > 0 && nx < mazeGrid[0].length - 1 && nz > 0 && nz < mazeGrid.length - 1 && mazeGrid[nz][nx] === 0) {
+                                neighbors.push({
+                                    wx: (nx + 0.5) * CELL_SIZE,
+                                    wz: (nz + 0.5) * CELL_SIZE
+                                });
+                            }
+                        }
+
+                        if (neighbors.length > 0) {
+                            if (isChasing) {
+                                neighbors.sort((a, b) =>
+                                    Math.hypot(a.wx - player.pos.x, a.wz - player.pos.z) -
+                                    Math.hypot(b.wx - player.pos.x, b.wz - player.pos.z)
+                                );
+                                ent.targetPos.set(neighbors[0].wx, 0, neighbors[0].wz);
+                            } else {
+                                const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+                                ent.targetPos.set(pick.wx, 0, pick.wz);
+                            }
+                        }
+                    } else {
+                        toTarget.normalize();
+                        const spd = isChasing ? ent.speed * 1.25 : ent.speed * 0.72;
+                        entPos.addScaledVector(toTarget, spd * dt);
+                        ent.group.rotation.y = Math.atan2(toTarget.x, toTarget.z);
+                    }
+                }
+
+                ent.group.position.y = Math.sin(state.elapsedTime * 6.5 + entPos.x) * 0.06;
+            }
+
+            state.dangerLevel = maxThreat;
+            const dangerEl = document.getElementById('danger-vignette');
+            const nightBoost = (state.specialType === 'motion' && state.motionIsNight) ? 0.35 : 0;
+            dangerEl.style.opacity = Math.min(1, maxThreat * 0.9 + nightBoost).toFixed(2);
+
+            if (maxThreat > 0.15) {
+                sound.heartTimer -= dt;
+                if (sound.heartTimer <= 0) {
+                    sound.playHeartbeat(maxThreat);
+                    sound.heartTimer = Math.max(0.3, 0.95 - maxThreat * 0.6);
+                }
+            }
+        }
+
+        /**
+         * 更新右上角訊號探測儀（高難度層數帶有磁場雜訊抖動）
+         */
+        function updateRadar() {
+            const w = radarCanvas.width;
+            const h = radarCanvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const maxR = cx - 6;
+
+            radarCtx.clearRect(0, 0, w, h);
+
+            radarCtx.strokeStyle = 'rgba(212, 188, 89, 0.24)';
+            radarCtx.lineWidth = 1;
+            radarCtx.beginPath(); radarCtx.arc(cx, cy, maxR, 0, Math.PI * 2); radarCtx.stroke();
+            radarCtx.beginPath(); radarCtx.arc(cx, cy, maxR * 0.5, 0, Math.PI * 2); radarCtx.stroke();
+
+            // 層級 400 以上加入微弱磁場干擾雜訊
+            const jitter = state.currentLevel >= 400 ? (Math.random() - 0.5) * 2.2 : 0;
+
+            const drawBlip = (worldX, worldZ, color, radius) => {
+                const dx = worldX - player.pos.x;
+                const dz = worldZ - player.pos.z;
+                const dist = Math.hypot(dx, dz);
+                const clampedDist = Math.min(maxR - 3, dist * 1.55);
+                const worldAngle = Math.atan2(dx, dz);
+                const relAngle = worldAngle - player.yaw;
+
+                const bx = cx - Math.sin(relAngle) * clampedDist + jitter;
+                const by = cy - Math.cos(relAngle) * clampedDist + jitter;
+
+                radarCtx.fillStyle = color;
+                radarCtx.beginPath();
+                radarCtx.arc(bx, by, radius, 0, Math.PI * 2);
+                radarCtx.fill();
+            };
+
+            for (const b of beacons) {
+                if (!b.collected) {
+                    drawBlip(b.mesh.position.x, b.mesh.position.z, '#34d399', 3.2);
+                }
+            }
+
+            if (exitDoorMesh && exitDoorMesh.parentGroup) {
+                const ep = exitDoorMesh.parentGroup.position;
+                drawBlip(ep.x, ep.z, state.exitUnlocked ? '#38bdf8' : '#ef4444', 4.2);
+            }
+
+            radarCtx.fillStyle = '#fef08a';
+            radarCtx.beginPath();
+            radarCtx.moveTo(cx, cy - 5);
+            radarCtx.lineTo(cx - 3.5, cy + 4);
+            radarCtx.lineTo(cx + 3.5, cy + 4);
+            radarCtx.closePath();
+            radarCtx.fill();
+        }
+
+        /**
+         * 主動畫與物理更新迴圈
+         */
+        let lastFrameTime = 0;
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
+            lastFrameTime = now;
+
+            if (!state.isPlaying || state.isPaused) {
+                if (renderer && scene && camera) renderer.render(scene, camera);
+                return;
+            }
+
+            state.elapsedTime += dt;
+
+            // 特殊樓層動態環境效果
+            if (state.specialType === 'poolrooms') {
+                if (waterSurfaceMesh) {
+                    waterSurfaceMesh.position.y = 0.34 + Math.sin(state.elapsedTime * 2.5) * 0.04;
+                }
+                sound.dripTimer -= dt;
+                if (sound.dripTimer <= 0) {
+                    sound.playWaterDrip();
+                    sound.dripTimer = 1.6 + Math.random() * 2.4;
+                }
+            } else if (state.specialType === 'motion') {
+                // 每 18 秒晝夜切換
+                const cycle = Math.floor(state.elapsedTime / 18) % 2;
+                const shouldBeNight = (cycle === 1);
+                if (shouldBeNight !== state.motionIsNight) {
+                    state.motionIsNight = shouldBeNight;
+                    if (shouldBeNight) {
+                        scene.background.setHex(0x090514);
+                        scene.fog.color.setHex(0x090514);
+                        scene.fog.density = 0.068;
+                        scene.userData.ambientLight.intensity = 0.25;
+                        showHudMessage('警告！黑夜降臨，無面實體已進入狂暴追蹤狀態！');
+                    } else {
+                        scene.background.setHex(0x76c8f5);
+                        scene.fog.color.setHex(0x76c8f5);
+                        scene.fog.density = 0.024;
+                        scene.userData.ambientLight.intensity = 0.95;
+                        showHudMessage('白晝恢復，實體警戒範圍縮小。');
+                    }
+                }
+            }
+
+            // 1. 移動與體力計算
+            let moveForward = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+            let moveRight = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+
+            if (joystick.active) {
+                moveForward -= joystick.dy;
+                moveRight += joystick.dx;
+            }
+
+            const inputLen = Math.hypot(moveForward, moveRight);
+            if (inputLen > 1) {
+                moveForward /= inputLen;
+                moveRight /= inputLen;
+            }
+
+            const isMoving = inputLen > 0.08;
+            const wantsSprint = keys.shift && isMoving && !state.isExhausted;
+
+            if (state.speedBoostTimer > 0) {
+                state.speedBoostTimer -= dt;
+            }
+
+            if (wantsSprint) {
+                state.stamina = Math.max(0, state.stamina - 26 * dt);
+                if (state.stamina <= 0) {
+                    state.isExhausted = true;
+                    showHudMessage('體力耗盡！正在喘息恢復中……');
+                }
+            } else {
+                state.stamina = Math.min(100, state.stamina + (state.isExhausted ? 15 : 22) * dt);
+                if (state.isExhausted && state.stamina >= 35) {
+                    state.isExhausted = false;
+                }
+            }
+
+            // 理智值隨層數與危險程度緩慢變化
+            const sanityDrain = (state.currentLevel >= 400 ? 0.6 : 0.25) + state.dangerLevel * 2.2;
+            state.sanity = Math.max(5, state.sanity - sanityDrain * dt);
+
+            let speed = 4.7;
+            if (wantsSprint) speed = 7.6;
+            else if (state.isExhausted) speed = 3.0;
+            if (state.speedBoostTimer > 0) speed *= 1.25;
+
+            const forwardVec = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+            const rightVec = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+            const velocity = new THREE.Vector3()
+                .addScaledVector(forwardVec, moveForward * speed * dt)
+                .addScaledVector(rightVec, moveRight * speed * dt);
+
+            player.pos.add(velocity);
+            resolveWallCollisions(player.pos);
+
+            // 高低差高台地形高度計算
+            let targetGroundY = 0;
+            for (const zone of elevationZones) {
+                if (player.pos.x >= zone.minX && player.pos.x <= zone.maxX &&
+                    player.pos.z >= zone.minZ && player.pos.z <= zone.maxZ) {
+                    targetGroundY = zone.height;
+                    break;
+                }
+            }
+            player.groundY += (targetGroundY - player.groundY) * 12 * dt;
+
+            // 走路視角晃動與腳步聲
+            if (isMoving) {
+                const bobFreq = wantsSprint ? 14 : 9.5;
+                player.bobTimer += dt * bobFreq;
+                player.pos.y = player.groundY + BASE_EYE_HEIGHT + Math.sin(player.bobTimer) * (wantsSprint ? 0.085 : 0.05);
+
+                sound.stepTimer -= dt * (wantsSprint ? 1.55 : 1.0);
+                if (sound.stepTimer <= 0) {
+                    sound.playStep(wantsSprint, state.specialType === 'poolrooms');
+                    sound.stepTimer = 0.46;
+                }
+            } else {
+                player.pos.y += (player.groundY + BASE_EYE_HEIGHT - player.pos.y) * 10 * dt;
+            }
+
+            // 更新攝影機與手電筒
+            camera.position.copy(player.pos);
+            camera.quaternion.setFromEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+
+            if (state.flashlightOn && state.battery > 0) {
+                state.battery = Math.max(0, state.battery - 1.25 * dt);
+                flashlight.visible = true;
+                if (state.battery < 18 && Math.random() < 0.12) {
+                    flashlight.intensity = 0.45;
+                } else {
+                    flashlight.intensity = 2.4 * (0.45 + 0.55 * (state.battery / 100));
+                }
+                if (state.battery <= 0) {
+                    state.flashlightOn = false;
+                    flashlight.visible = false;
+                    showHudMessage('手電筒電量已耗盡！請尋找黃色電池。');
+                }
+            } else {
+                flashlight.visible = false;
+            }
+
+            flashlight.position.copy(camera.position);
+            const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+            flashlightTarget.position.copy(camera.position).addScaledVector(lookDir, 6);
+
+            // 2. 更新可互動安全門動畫與靠近提示
+            let foundDoor = null;
+            for (const door of interactiveDoors) {
+                if (door.isOpen) {
+                    door.pivot.rotation.y += (door.targetRotY - door.pivot.rotation.y) * 8 * dt;
+                } else {
+                    const dist = Math.hypot(player.pos.x - door.center.x, player.pos.z - door.center.z);
+                    if (dist < 2.6) {
+                        foundDoor = door;
+                    }
+                }
+            }
+            state.nearbyClosedDoor = foundDoor;
+            const doorPromptEl = document.getElementById('door-prompt');
+            const touchDoorBtn = document.getElementById('btn-touch-door');
+            if (foundDoor) {
+                doorPromptEl.classList.remove('hidden');
+                touchDoorBtn.classList.add('door-ready');
+            } else {
+                doorPromptEl.classList.add('hidden');
+                touchDoorBtn.classList.remove('door-ready');
+            }
+
+            // 3. 逃生信標收集
+            for (const b of beacons) {
+                if (b.collected) continue;
+                b.mesh.rotation.y += 2.2 * dt;
+                b.mesh.position.y = b.baseY + Math.sin(state.elapsedTime * 3.5) * 0.12;
+
+                if (Math.hypot(player.pos.x - b.mesh.position.x, player.pos.z - b.mesh.position.z) < 1.4) {
+                    b.collected = true;
+                    b.mesh.visible = false;
+                    b.light.visible = false;
+                    state.beaconsCollected++;
+                    sound.playPickup('beacon');
+                    updateBeaconsHUD();
+
+                    if (state.beaconsCollected >= state.beaconsTotal) {
+                        unlockExitDoor(false);
+                    } else {
+                        showHudMessage(`已同步逃生信標 (${state.beaconsCollected}/${state.beaconsTotal})`);
+                    }
+                }
+            }
+
+            // 4. 備用電池收集
+            for (const bat of batteries) {
+                if (bat.collected) continue;
+                bat.mesh.rotation.y += 1.8 * dt;
+                if (Math.hypot(player.pos.x - bat.mesh.position.x, player.pos.z - bat.mesh.position.z) < 1.35) {
+                    bat.collected = true;
+                    bat.mesh.visible = false;
+                    state.battery = Math.min(100, state.battery + 45);
+                    if (!state.flashlightOn && state.battery > 5) state.flashlightOn = true;
+                    sound.playPickup('battery');
+                    showHudMessage('拾取備用電池！手電筒電量 +45%');
+                }
+            }
+
+            // 5. 藍色杏仁水收集（恢復理智、體力與短暫加速）
+            for (const w of almondWaters) {
+                if (w.collected) continue;
+                w.mesh.rotation.y -= 2.0 * dt;
+                if (Math.hypot(player.pos.x - w.mesh.position.x, player.pos.z - w.mesh.position.z) < 1.35) {
+                    w.collected = true;
+                    w.mesh.visible = false;
+                    state.sanity = Math.min(100, state.sanity + 35);
+                    state.stamina = 100;
+                    state.isExhausted = false;
+                    state.speedBoostTimer = 5.0;
+                    sound.playPickup('water');
+                    showHudMessage('飲用杏仁水！理智與體力大幅恢復，獲得 5 秒疾跑加速！');
+                }
+            }
+
+            // 6. 檢查是否抵達已解鎖的出口大門
+            if (state.exitUnlocked && exitDoorMesh && exitDoorMesh.parentGroup) {
+                const ep = exitDoorMesh.parentGroup.position;
+                if (Math.hypot(player.pos.x - ep.x, player.pos.z - ep.z) < 1.75) {
+                    triggerLevelClear();
+                    return;
+                }
+            }
+
+            updateEntities(dt);
+            updateHUD();
+            updateRadar();
+
+            renderer.render(scene, camera);
+        }
+
+        function unlockExitDoor(silent) {
+            state.exitUnlocked = true;
+            if (exitDoorMesh) {
+                exitDoorMesh.material.color.setHex(0x10b981);
+                exitDoorMesh.parentGroup.userData.signMesh.material.color.setHex(0x34d399);
+            }
+            if (exitLight) {
+                exitLight.color.setHex(0x34d399);
+                exitLight.intensity = 2.6;
+            }
+            const statusEl = document.getElementById('hud-exit-status');
+            statusEl.textContent = '安全出口已開啟';
+            statusEl.className = 'text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-600 font-bold';
+            if (!silent) {
+                showHudMessage('所有信標已同步！安全出口大門已解鎖（請依右上角探測儀藍點前往）');
+            }
+        }
+
+        function updateHUD() {
+            const mins = Math.floor(state.elapsedTime / 60).toString().padStart(2, '0');
+            const secs = (state.elapsedTime % 60).toFixed(1).padStart(4, '0');
+            document.getElementById('hud-timer').textContent = `${mins}:${secs}`;
+
+            const sanPct = Math.round(state.sanity);
+            document.getElementById('hud-sanity-text').textContent = `${sanPct}%`;
+            document.getElementById('hud-sanity-bar').style.width = `${sanPct}%`;
+
+            const stamPct = Math.round(state.stamina);
+            document.getElementById('hud-stamina-text').textContent = `${stamPct}%`;
+            const stamBar = document.getElementById('hud-stamina-bar');
+            stamBar.style.width = `${stamPct}%`;
+            stamBar.className = state.isExhausted
+                ? 'h-full bg-red-500 transition-all duration-75'
+                : 'h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-75';
+
+            const batPct = Math.round(state.battery);
+            document.getElementById('hud-battery-text').textContent = `${batPct}%`;
+            document.getElementById('hud-battery-bar').style.width = `${batPct}%`;
+
+            const touchFlashBtn = document.getElementById('btn-touch-flashlight');
+            if (state.flashlightOn) {
+                touchFlashBtn.classList.add('active');
+                touchFlashBtn.querySelector('span:last-child').textContent = '開啟';
+            } else {
+                touchFlashBtn.classList.remove('active');
+                touchFlashBtn.querySelector('span:last-child').textContent = '關閉';
+            }
+        }
+
+        function updateBeaconsHUD() {
+            document.getElementById('hud-beacons').textContent = `${state.beaconsCollected} / ${state.beaconsTotal}`;
+            const statusEl = document.getElementById('hud-exit-status');
+            statusEl.textContent = '出口尚未解鎖';
+            statusEl.className = 'text-xs px-2 py-0.5 rounded bg-stone-800 text-stone-400 border border-stone-700';
+        }
+
+        let msgTimeout = null;
+        function showHudMessage(text) {
+            const el = document.getElementById('hud-message');
+            el.textContent = text;
+            el.style.opacity = '1';
+            clearTimeout(msgTimeout);
+            msgTimeout = setTimeout(() => {
+                el.style.opacity = '0';
+            }, 3500);
+        }
+
+        /**
+         * 過關與失敗結算
+         */
+        function triggerLevelClear() {
+            state.isPlaying = false;
+            exitPointerLockSafe();
+            sound.playPickup('beacon');
+
+            state.totalClearedCount++;
+            localStorage.setItem('backrooms_cleared_cnt', String(state.totalClearedCount));
+
+            const nextLvl = Math.min(999, state.currentLevel + 1);
+            if (nextLvl > state.maxUnlockedLevel) {
+                state.maxUnlockedLevel = nextLvl;
+                localStorage.setItem('backrooms_max_lvl', String(nextLvl));
+                document.getElementById('menu-max-level').textContent = nextLvl;
+            }
+
+            const overlay = document.getElementById('result-overlay');
+            const badge = document.getElementById('result-badge');
+            const title = document.getElementById('result-title');
+            const desc = document.getElementById('result-desc');
+            const primaryBtn = document.getElementById('btn-result-primary');
+
+            if (state.currentLevel === 999) {
+                badge.textContent = '最終突破 // 層級 999 通關';
+                badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 bg-amber-950 text-amber-300 border border-amber-500';
+                title.textContent = '你征服了 層級 999 終焉審判殿！';
+                desc.textContent = '刺眼的白光吞沒了無盡的走廊，你成功突破了後室最深層的空間裂縫，重返現實世界。';
+                primaryBtn.textContent = '再次挑戰 層級 999';
+                primaryBtn.onclick = () => startGameAtLevel(999);
+            } else {
+                badge.textContent = '區域勘查完成';
+                badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 bg-emerald-950 text-emerald-300 border border-emerald-700';
+                title.textContent = `成功逃離 層級 ${state.currentLevel}`;
+                desc.textContent = `安全門在你身後重重鎖上，前方的階梯正通往更深邃的 層級 ${nextLvl}……`;
+                primaryBtn.textContent = `進入 層級 ${nextLvl}`;
+                primaryBtn.onclick = () => startGameAtLevel(nextLvl);
+            }
+
+            document.getElementById('result-level').textContent = `層級 ${state.currentLevel}`;
+            document.getElementById('result-time').textContent = document.getElementById('hud-timer').textContent;
+            document.getElementById('result-cleared-count').textContent = `${state.totalClearedCount} 層`;
+
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            setTouchControlsVisible(false);
+        }
+
+        function triggerGameOver() {
+            state.isPlaying = false;
+            exitPointerLockSafe();
+            sound.playJumpscare();
+            document.getElementById('danger-vignette').style.opacity = '1';
+
+            const overlay = document.getElementById('result-overlay');
+            const badge = document.getElementById('result-badge');
+            const title = document.getElementById('result-title');
+            const desc = document.getElementById('result-desc');
+            const primaryBtn = document.getElementById('btn-result-primary');
+
+            badge.textContent = '訊號中斷 // 勘查失聯';
+            badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 bg-red-950 text-red-300 border border-red-700';
+            title.textContent = `你在 層級 ${state.currentLevel} 迷失了`;
+            desc.textContent = '暗影實體吞噬了你的身影，攝影機畫面在刺耳的雜訊中徹底中斷。';
+            primaryBtn.textContent = `重新挑戰 層級 ${state.currentLevel}`;
+            primaryBtn.onclick = () => startGameAtLevel(state.currentLevel);
+
+            document.getElementById('result-level').textContent = `層級 ${state.currentLevel}`;
+            document.getElementById('result-time').textContent = document.getElementById('hud-timer').textContent;
+            document.getElementById('result-cleared-count').textContent = `${state.totalClearedCount} 層`;
+
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            setTouchControlsVisible(false);
+        }
+
+        /**
+         * ============================================================================
+         * 6. 雙平台控制綁定（鍵盤＋滑鼠鎖定＋平板觸控虛擬搖桿）
+         * ============================================================================
+         */
+        function isTouchDevice() {
+            return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        }
+
+        function setTouchControlsVisible(visible) {
+            const shouldShow = visible && (
+                state.touchMode === 'on' || (state.touchMode === 'auto' && isTouchDevice())
+            );
+            const displayVal = shouldShow ? 'block' : 'none';
+            document.getElementById('joystick-zone').style.display = displayVal;
+            document.getElementById('look-zone').style.display = displayVal;
+            document.getElementById('mobile-actions').style.display = shouldShow ? 'flex' : 'none';
+        }
+
+        function requestPointerLockSafe() {
+            if (isTouchDevice() && state.touchMode !== 'off') return;
+            try {
+                if (canvas.requestPointerLock) canvas.requestPointerLock();
+            } catch (e) {}
+        }
+
+        function exitPointerLockSafe() {
+            try {
+                if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+            } catch (e) {}
+        }
+
+        function toggleFlashlight() {
+            if (state.battery <= 0) {
+                showHudMessage('電池已耗盡，無法開啟手電筒！');
+                return;
+            }
+            state.flashlightOn = !state.flashlightOn;
+            sound.playClick();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const code = e.code;
+            if (code === 'KeyW' || code === 'ArrowUp') keys.w = true;
+            if (code === 'KeyS' || code === 'ArrowDown') keys.s = true;
+            if (code === 'KeyA' || code === 'ArrowLeft') keys.a = true;
+            if (code === 'KeyD' || code === 'ArrowRight') keys.d = true;
+            if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = true;
+            if (code === 'KeyF' && state.isPlaying && !state.isPaused) toggleFlashlight();
+            if (code === 'KeyE' && state.isPlaying && !state.isPaused) tryInteractDoor();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const code = e.code;
+            if (code === 'KeyW' || code === 'ArrowUp') keys.w = false;
+            if (code === 'KeyS' || code === 'ArrowDown') keys.s = false;
+            if (code === 'KeyA' || code === 'ArrowLeft') keys.a = false;
+            if (code === 'KeyD' || code === 'ArrowRight') keys.d = false;
+            if (code === 'ShiftLeft' || code === 'ShiftRight') keys.shift = false;
+        });
+
+        let isMouseDragging = false;
+        window.addEventListener('mousedown', (e) => {
+            if (!state.isPlaying || state.isPaused) return;
+            if (e.target === canvas) {
+                requestPointerLockSafe();
+                isMouseDragging = true;
+            }
+        });
+        window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!state.isPlaying || state.isPaused) return;
+            if (document.pointerLockElement === canvas || isMouseDragging) {
+                const sensitivity = 0.0024;
+                player.yaw -= e.movementX * sensitivity;
+                player.pitch -= e.movementY * sensitivity;
+                player.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, player.pitch));
+            }
+        });
+
+        // 虛擬搖桿觸控
+        const joyZone = document.getElementById('joystick-zone');
+        const joyKnob = document.getElementById('joystick-knob');
+
+        joyZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            joystick.active = true;
+            joystick.id = touch.identifier;
+            const rect = joyZone.getBoundingClientRect();
+            joystick.startX = rect.left + rect.width / 2;
+            joystick.startY = rect.top + rect.height / 2;
+            updateJoystickMove(touch.clientX, touch.clientY);
+        }, { passive: false });
+
+        joyZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystick.id) updateJoystickMove(touch.clientX, touch.clientY);
+            }
+        }, { passive: false });
+
+        const endJoystick = (e) => {
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === joystick.id) {
+                    joystick.active = false;
+                    joystick.dx = 0;
+                    joystick.dy = 0;
+                    joyKnob.style.transform = 'translate(0px, 0px)';
+                }
+            }
+        };
+        joyZone.addEventListener('touchend', endJoystick);
+        joyZone.addEventListener('touchcancel', endJoystick);
+
+        function updateJoystickMove(clientX, clientY) {
+            const maxRadius = 42;
+            let dx = clientX - joystick.startX;
+            let dy = clientY - joystick.startY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxRadius) {
+                dx = (dx / dist) * maxRadius;
+                dy = (dy / dist) * maxRadius;
+            }
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystick.dx = dx / maxRadius;
+            joystick.dy = dy / maxRadius;
+        }
+
+        // 右側滑動視角
+        const lookZone = document.getElementById('look-zone');
+        lookZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            touchLook.active = true;
+            touchLook.id = touch.identifier;
+            touchLook.lastX = touch.clientX;
+            touchLook.lastY = touch.clientY;
+        }, { passive: false });
+
+        lookZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === touchLook.id) {
+                    const dx = touch.clientX - touchLook.lastX;
+                    const dy = touch.clientY - touchLook.lastY;
+                    touchLook.lastX = touch.clientX;
+                    touchLook.lastY = touch.clientY;
+
+                    player.yaw -= dx * 0.0055;
+                    player.pitch -= dy * 0.0045;
+                    player.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, player.pitch));
+                }
+            }
+        }, { passive: false });
+
+        const endTouchLook = (e) => {
+            for (const touch of e.changedTouches) {
+                if (touch.identifier === touchLook.id) touchLook.active = false;
+            }
+        };
+        lookZone.addEventListener('touchend', endTouchLook);
+        lookZone.addEventListener('touchcancel', endTouchLook);
+
+        // 平板觸控按鈕
+        document.getElementById('btn-touch-door').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            tryInteractDoor();
+        }, { passive: false });
+
+        document.getElementById('btn-touch-flashlight').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            toggleFlashlight();
+        }, { passive: false });
+
+        const touchSprintBtn = document.getElementById('btn-touch-sprint');
+        touchSprintBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            keys.shift = true;
+            touchSprintBtn.classList.add('active');
+        }, { passive: false });
+        touchSprintBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            keys.shift = false;
+            touchSprintBtn.classList.remove('active');
+        });
+
+        /**
+         * ============================================================================
+         * 7. 選單預覽更新與遊戲啟動控制
+         * ============================================================================
+         */
+        const levelInput = document.getElementById('level-input');
+        const btnStart = document.getElementById('btn-start-game');
+
+        function updateMenuPreview() {
+            let val = parseInt(levelInput.value, 10);
+            if (isNaN(val) || val < 1) val = 1;
+            if (val > 999) val = 999;
+            levelInput.value = val;
+
+            const cfg = getLevelConfig(val);
+            document.getElementById('preview-biome').textContent = cfg.biome.name;
+            document.getElementById('preview-specs').textContent = cfg.biome.specsText;
+            document.getElementById('preview-threat').textContent = cfg.biome.threatLabel;
+            document.getElementById('preview-desc').textContent = cfg.biome.desc;
+            btnStart.textContent = `切入 層級 ${val}（${cfg.biome.name}）`;
+        }
+
+        levelInput.addEventListener('input', updateMenuPreview);
+        document.getElementById('btn-lvl-minus10').onclick = () => { levelInput.value = Math.max(1, parseInt(levelInput.value || 1) - 10); updateMenuPreview(); };
+        document.getElementById('btn-lvl-minus1').onclick = () => { levelInput.value = Math.max(1, parseInt(levelInput.value || 1) - 1); updateMenuPreview(); };
+        document.getElementById('btn-lvl-plus1').onclick = () => { levelInput.value = Math.min(999, parseInt(levelInput.value || 1) + 1); updateMenuPreview(); };
+        document.getElementById('btn-lvl-plus10').onclick = () => { levelInput.value = Math.min(999, parseInt(levelInput.value || 1) + 10); updateMenuPreview(); };
+
+        document.querySelectorAll('.quick-lvl').forEach(btn => {
+            btn.onclick = () => {
+                levelInput.value = btn.dataset.lvl;
+                updateMenuPreview();
+            };
+        });
+
+        const btnToggleTouch = document.getElementById('btn-toggle-touch');
+        btnToggleTouch.onclick = () => {
+            if (state.touchMode === 'auto') {
+                state.touchMode = 'on';
+                btnToggleTouch.textContent = '觸控介面：強制開啟';
+            } else if (state.touchMode === 'on') {
+                state.touchMode = 'off';
+                btnToggleTouch.textContent = '觸控介面：關閉';
+            } else {
+                state.touchMode = 'auto';
+                btnToggleTouch.textContent = '觸控介面：自動';
+            }
+        };
+
+        function startGameAtLevel(lvl) {
+            sound.init();
+            document.getElementById('menu-overlay').classList.add('hidden');
+            document.getElementById('result-overlay').classList.add('hidden');
+            document.getElementById('result-overlay').classList.remove('flex');
+            document.getElementById('hud-layer').classList.remove('hidden');
+            document.getElementById('hud-layer').classList.add('flex');
+            document.getElementById('danger-vignette').style.opacity = '0';
+
+            buildLevel(lvl);
+            state.isPlaying = true;
+            state.isPaused = false;
+
+            setTouchControlsVisible(true);
+            requestPointerLockSafe();
+        }
+
+        btnStart.onclick = () => {
+            const targetLvl = parseInt(levelInput.value, 10) || 1;
+            startGameAtLevel(targetLvl);
+        };
+
+        document.getElementById('btn-pause').onclick = () => {
+            state.isPlaying = false;
+            exitPointerLockSafe();
+            setTouchControlsVisible(false);
+            document.getElementById('hud-layer').classList.add('hidden');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+            levelInput.value = state.currentLevel;
+            updateMenuPreview();
+        };
+
+        document.getElementById('btn-result-menu').onclick = () => {
+            document.getElementById('result-overlay').classList.add('hidden');
+            document.getElementById('result-overlay').classList.remove('flex');
+            document.getElementById('hud-layer').classList.add('hidden');
+            document.getElementById('menu-overlay').classList.remove('hidden');
+            levelInput.value = state.currentLevel;
+            updateMenuPreview();
+        };
+
+        window.onload = () => {
+            document.getElementById('menu-max-level').textContent = state.maxUnlockedLevel;
+            levelInput.value = state.maxUnlockedLevel;
+            updateMenuPreview();
+            initThree();
+            buildLevel(1);
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
