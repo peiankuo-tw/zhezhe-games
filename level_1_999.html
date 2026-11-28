@@ -771,12 +771,15 @@
                 this.whisperTimer = 0;
             }
             init() {
-                if (!this.ctx) {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    this.ctx = new AudioCtx();
-                }
-                if (this.ctx.state === 'suspended') this.ctx.resume();
-                this.startFluorescentHum();
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
+                    this.startFluorescentHum();
+                } catch (e) {}
             }
             setEnabled(val) {
                 this.enabled = val;
@@ -1333,6 +1336,10 @@
 
             player.pos.copy(spawnPos);
             player.groundY = 0; player.eyeHeight = STAND_EYE_HEIGHT; player.pitch = 0;
+            if (camera) {
+                camera.position.copy(player.pos);
+                camera.quaternion.setFromEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+            }
             buildExitDoor(exitPos, config.specialType === 'run');
 
             const itemCells = walkableCells.filter(c =>
@@ -2300,6 +2307,7 @@
         };
 
         function startGameAtLevel(lvl) {
+            if (!scene) initThree();
             sound.init();
             document.getElementById('menu-overlay').classList.add('hidden');
             document.getElementById('pause-overlay').classList.add('hidden');
@@ -2352,13 +2360,18 @@
             btnToggleScare.textContent = state.scareEnabled ? '跳殺：開啟' : '跳殺：關閉';
         };
 
-        window.onload = () => {
+        // 立即初始化 3D 場景與主迴圈（不等 Google Fonts / 外部資源 onload，避免提早點擊開始導致黑畫面）
+        (function boot() {
+            if (typeof THREE === 'undefined') {
+                alert('3D 引擎（Three.js）載入失敗，請確認網路連線後重新整理頁面。');
+                return;
+            }
             levelInput.value = state.maxUnlockedLevel;
             updateMenuPreview();
             initThree();
             buildLevel(1);
             requestAnimationFrame(animate);
-        };
+        })();
     </script>
 </body>
 </html>
