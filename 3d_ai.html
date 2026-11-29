@@ -3088,18 +3088,29 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-    touchZones.addEventListener('mousedown', (e) => {
+    window.addEventListener('mousedown', (e) => {
       if (!state.running || state.paused || state.inShop) return;
+      const isLocked = (document.pointerLockElement === canvas);
+      // 未鎖定滑鼠時，點到 HUD 按鈕或武器欄不觸發開火
+      if (!isLocked && e.target !== touchZones && e.target !== canvas) return;
+
       if (e.button === 0) {
-        if (canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+        if (canvas.requestPointerLock && !isLocked) {
           try { canvas.requestPointerLock(); } catch (err) {}
         }
         state.isFiring = true;
-        isMouseDraggingLook = true;
+        isMouseDraggingLook = !isLocked;
         lastMousePos = { x: e.clientX, y: e.clientY };
         tryFire(performance.now() / 1000);
       } else if (e.button === 2) {
         toggleZoom();
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== canvas) {
+        state.isFiring = false;
+        isMouseDraggingLook = false;
       }
     });
 
